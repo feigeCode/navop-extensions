@@ -1,0 +1,14 @@
+{
+  "name": "开发工具",
+  "id": "com.navop.tools.developer-toolbox",
+  "version": "0.4.0",
+  "build": 4,
+  "capabilities": {
+    "host": true,
+    "clipboard": true,
+    "fs": {
+      "read": ["/etc"],
+      "write": ["/etc"]
+    }
+  }
+}

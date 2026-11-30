@@ -261,7 +261,7 @@ export function SearchField(props: {
       <Input
         value={props.value}
         placeholder={props.placeholder ?? "Filter…"}
-        onChange={(text) => props.onChange(text)}
+        onChange={(event: string | { value: string }) => props.onChange(typeof event === "string" ? event : event.value)}
         style={{ flex: 1, fontSize: 11.5, paddingHorizontal: 0, borderWidth: 0, backgroundColor: "transparent" }}
       />
     </View>
@@ -334,11 +334,11 @@ export function ListRow(props: {
     <Row gap={9} style={{ paddingVertical: 7, paddingHorizontal: 8, minHeight: 42, width: "100%" }}>
       {props.leading}
       <View style={{ display: "flex", flexDirection: "column", gap: 1, flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "500", color: c.text() }}>
+        <Text style={{ fontSize: 13, fontWeight: "500", color: c.text(), numberOfLines: 1 }}>
           {props.title}
         </Text>
         {props.subtitle === undefined ? null : (
-          <Text numberOfLines={1} style={t.meta}>
+          <Text style={{ ...t.meta, numberOfLines: 1 }}>
             {props.subtitle}
           </Text>
         )}
@@ -536,10 +536,10 @@ export function Toolbar(props: {
     >
       <Row gap={8} style={{ minWidth: 0, flex: 1 }}>
         <If when={props.title !== undefined}>
-          <Text numberOfLines={1} style={t.h2}>{props.title ?? ""}</Text>
+          <Text style={{ ...t.h2, numberOfLines: 1 }}>{props.title ?? ""}</Text>
         </If>
         <If when={props.hint !== undefined}>
-          <Text numberOfLines={1} style={t.meta}>{props.hint ?? ""}</Text>
+          <Text style={{ ...t.meta, numberOfLines: 1 }}>{props.hint ?? ""}</Text>
         </If>
         {props.children}
       </Row>
@@ -681,7 +681,7 @@ export function Metric(props: {
         </View>
       </If>
       <If when={props.hint !== undefined}>
-        <Text numberOfLines={1} style={t.meta}>{props.hint ?? ""}</Text>
+        <Text style={{ ...t.meta, numberOfLines: 1 }}>{props.hint ?? ""}</Text>
       </If>
     </View>
   );
@@ -716,8 +716,8 @@ export function KeyValueGrid(props: {
         >
           <Text style={t.label}>{key}</Text>
           <Text
-            numberOfLines={2}
             style={{
+              numberOfLines: 2,
               fontSize: 12.5,
               color: c.text(),
               fontVariant: pick(props.mono ?? false) ? ["tabular-nums"] : undefined,
@@ -751,21 +751,20 @@ export function KeyValueList(props: {
             borderBottomColor: c.line(),
           }}
         >
-          <Text numberOfLines={1} style={{ ...t.meta, width: props.labelWidth ?? 150, flexShrink: 0 }}>
+          <Text style={{ ...t.meta, width: props.labelWidth ?? 150, flexShrink: 0, numberOfLines: 1 }}>
             {key}
           </Text>
-          <Text
-            selectable={props.selectable === true}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              fontSize: 12,
-              color: c.text(),
-              fontVariant: pick(props.mono ?? false) ? ["tabular-nums"] : undefined,
-            }}
-          >
-            {value}
-          </Text>
+          <View selectable={props.selectable === true} style={{ flex: 1, minWidth: 0 }}>
+            <Text
+              style={{
+                fontSize: 12,
+                color: c.text(),
+                fontVariant: pick(props.mono ?? false) ? ["tabular-nums"] : undefined,
+              }}
+            >
+              {value}
+            </Text>
+          </View>
         </Row>
       ))}
     </View>

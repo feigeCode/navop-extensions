@@ -132,15 +132,16 @@ function splitTargets(value) {
 }
 
 function loadExtensionMetadata(id) {
-  const roots = ["extensions/ipc", "extensions/remote-desktop", "extensions/mcp-helper", "extensions/acp-agent", "extensions/composite", "extensions/wasm", "extensions/language", "extensions/language-bundle"];
-  let file = "";
+  const roots = ["extensions/ipc", "extensions/remote-desktop", "extensions/mcp-helper", "extensions/acp-agent", "extensions/composite", "extensions/tools", "extensions/wasm", "extensions/language", "extensions/language-bundle"];
+  let source = null;
   for (const root of roots) {
     const candidate = path.join(repoRoot, root, id, "extension.build.json");
     if (fs.existsSync(candidate)) {
-      file = candidate;
-      break;
+      if (source) fail(`ambiguous extension id: ${id}`);
+      source = candidate;
     }
   }
+  const file = source || "";
   if (!file) {
     fail(`unknown extension id: ${id}`);
   }

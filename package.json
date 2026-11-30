@@ -9,6 +9,7 @@
     "packages/create-extension",
     "templates/extension-basic/ui",
     "extensions/composite/*/ui",
+    "extensions/tools/*/ui",
     "examples/*/ui"
   ],
   "scripts": {

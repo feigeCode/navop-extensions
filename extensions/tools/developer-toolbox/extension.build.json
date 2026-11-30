@@ -1,0 +1,11 @@
+{
+  "id": "developer-toolbox",
+  "kind": "composite",
+  "language": "static",
+  "package": "developer-toolbox",
+  "path": "extensions/tools/developer-toolbox",
+  "targets": ["universal"],
+  "releaseTagPrefix": "developer-toolbox-v",
+  "r2Prefix": "extensions/developer-toolbox",
+  "published": false
+}

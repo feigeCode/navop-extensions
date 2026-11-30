@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "com.navop.tools.developer-toolbox",
+  "name": "开发工具",
+  "version": "0.4.0",
+  "publisher": "Navop",
+  "license": "Apache-2.0",
+  "description": "本机开发工具：JSON、文本编码与摘要、AES 加解密、文本对比、OTP 验证码和 Hosts 编辑，数据不离开本机。",
+  "engines": {
+    "onetcli": ">=0.24.5",
+    "nsh": "0.3.0"
+  },
+  "api": {
+    "extension": "1.0",
+    "shell": "1.0"
+  },
+  "permissions": [
+    "shell:exec",
+    "fs:read:/etc",
+    "fs:write:/etc"
+  ],
+  "contributes": {
+    "shellApp": {
+      "title": "开发工具",
+      "description": "JSON、编码、加解密、文本对比、OTP 与 Hosts 编辑。",
+      "entry": "ui/dist/bundle.js",
+      "backends": {},
+      "modules": ["log"],
+      "category": "text",
+      "keywords": ["json", "base64", "hash", "aes", "encrypt", "diff", "otp", "totp", "hotp", "hosts"]
+    }
+  }
+}
