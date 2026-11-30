@@ -1054,7 +1054,7 @@ function LogConsole(props) {
 		});
 		insert(__nsh_hv1, [
 			() => header(),
-			() => props.compact ? null : component(Row, {
+			component(Row, {
 				gap: 8,
 				style: {
 					paddingHorizontal: 12,
@@ -1087,7 +1087,7 @@ function LogConsole(props) {
 							},
 							onPress: () => regex.set(!regex())
 						}),
-						(() => {
+						() => props.compact && query().trim().length === 0 ? null : (() => {
 							const __nsh_hv2 = element("text");
 							bindProp(__nsh_hv2, "style", () => t.meta);
 							insert(__nsh_hv2, () => query().trim().length > 0 ? `${visible().length} / ${props.tail.lines().length} 行` : `${props.tail.lines().length} 行（最多保留 ${LOG_BUFFER_LIMIT} 行）`);
@@ -1152,7 +1152,7 @@ function LogConsole(props) {
 					style: { alignItems: "flex-start" },
 					get children() {
 						return [
-							() => props.compact ? null : (() => {
+							(() => {
 								const __nsh_hv11 = element("text");
 								bindProp(__nsh_hv11, "style", () => ({
 									...t.monoDim,

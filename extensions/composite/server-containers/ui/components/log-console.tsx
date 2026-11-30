@@ -112,32 +112,32 @@ export function LogConsole(props: LogConsoleProps) {
   return (
     <View style={{ flex: 1, minHeight: 0, flexDirection: "column" }}>
       {header()}
-      {props.compact ? null : (
-        <Row
-          gap={8}
-          style={{ paddingHorizontal: 12, paddingVertical: 6, flexShrink: 0, alignItems: "center" }}
-        >
-          <SearchField value={query()} onChange={(value) => query.set(value)} placeholder="过滤日志行（支持正则）…" />
-          <Button
-            label="Aa"
-            small
-            tone={caseSensitive() ? "primary" : "ghost"}
-            onPress={() => caseSensitive.set(!caseSensitive())}
-          />
-          <Button
-            label=".*"
-            small
-            tone={regex() ? "primary" : "ghost"}
-            onPress={() => regex.set(!regex())}
-          />
+      <Row
+        gap={8}
+        style={{ paddingHorizontal: 12, paddingVertical: 6, flexShrink: 0, alignItems: "center" }}
+      >
+        <SearchField value={query()} onChange={(value) => query.set(value)} placeholder="过滤日志行（支持正则）…" />
+        <Button
+          label="Aa"
+          small
+          tone={caseSensitive() ? "primary" : "ghost"}
+          onPress={() => caseSensitive.set(!caseSensitive())}
+        />
+        <Button
+          label=".*"
+          small
+          tone={regex() ? "primary" : "ghost"}
+          onPress={() => regex.set(!regex())}
+        />
+        {props.compact && query().trim().length === 0 ? null : (
           <Text style={t.meta}>
             {query().trim().length > 0
               ? `${visible().length} / ${props.tail.lines().length} 行`
               : `${props.tail.lines().length} 行（最多保留 ${LOG_BUFFER_LIMIT} 行）`}
           </Text>
-          {props.subtitle ? <Text style={t.meta}>{props.subtitle}</Text> : null}
-        </Row>
-      )}
+        )}
+        {props.subtitle ? <Text style={t.meta}>{props.subtitle}</Text> : null}
+      </Row>
       {props.tail.error() !== null ? (
         <Text style={{ ...t.meta, color: c.danger(), paddingHorizontal: 12, paddingVertical: 4 }}>
           {props.tail.error() ?? ""}
@@ -157,18 +157,16 @@ export function LogConsole(props: LogConsoleProps) {
           <View style={{ flexDirection: "column", paddingHorizontal: 12, paddingVertical: 4 }}>
             {visible().map((line, index) => (
               <Row gap={6} wrap style={{ alignItems: "flex-start" }}>
-                {props.compact ? null : (
-                  <Text
-                    style={{
-                      ...t.monoDim,
-                      fontSize: 10.5,
-                      minWidth: 34,
-                      textAlign: "right",
-                    }}
-                  >
-                    {String(index + 1)}
-                  </Text>
-                )}
+                <Text
+                  style={{
+                    ...t.monoDim,
+                    fontSize: 10.5,
+                    minWidth: 34,
+                    textAlign: "right",
+                  }}
+                >
+                  {String(index + 1)}
+                </Text>
                 {showTimestamps() && line.ts.length > 0 ? (
                   <Text style={{ ...t.monoDim, fontSize: 10.5 }}>{shortTime(line.ts)}</Text>
                 ) : null}
