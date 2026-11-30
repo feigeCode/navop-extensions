@@ -2,12 +2,11 @@ import { expect, open, test } from "nsh/test";
 
 const host = {
   params: {},
-  extension: { id: "com.navop.tools.developer-toolbox", title: "开发工具" },
+  extension: { id: "com.navop.hosts-editor", title: "Hosts 编辑器" },
 };
 
 async function openHosts(): Promise<Awaited<ReturnType<typeof open>>> {
   const app = await open("../../App.tsx", { host, platform: "macos", width: 1200, height: 800 });
-  await app.press("工具页 Hosts");
   return app;
 }
 

@@ -1,0 +1,9 @@
+{
+  "name": "@navop-ext/diff-tool-ui",
+  "private": true,
+  "type": "module",
+  "description": "独立文本对比扩展的 nsh app。",
+  "dependencies": {
+    "@navop/extension-kit": "*"
+  }
+}

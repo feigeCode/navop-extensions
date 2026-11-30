@@ -4,7 +4,8 @@ import { composeHosts, hostPath, isValidHostEntry, parseHosts, toggleEntry } fro
 test("仅暴露宿主可授权的平台路径", () => {
   expect(hostPath("macos")).toBe("/etc/hosts");
   expect(hostPath("linux")).toBe("/etc/hosts");
-  expect(() => hostPath("windows")).toThrow("macOS 和 Linux");
+  expect(hostPath("windows")).toBe("%SYSTEMROOT%\\System32\\drivers\\etc\\hosts");
+  expect(hostPath("win32")).toBe("%SYSTEMROOT%\\System32\\drivers\\etc\\hosts");
   expect(() => hostPath("ios")).toThrow("桌面");
 });
 

@@ -1,13 +1,24 @@
 {
   "schema_version": 1,
   "id": "com.navop.tools.developer-toolbox",
-  "name": "开发工具",
-  "version": "0.4.0",
+  "name": "开发者工具箱",
+  "version": "0.4.1",
   "publisher": "Navop",
   "license": "Apache-2.0",
-  "description": "本机开发工具：JSON、文本编码与摘要、AES 加解密、文本对比、OTP 验证码和 Hosts 编辑，数据不离开本机。",
+  "description": "Static nsh developer toolbox for local text codecs, cryptographic digests and HMAC, AES text encryption, and TOTP/HOTP generation. 静态开发工具箱，仅提供本机文本编码、摘要与 HMAC、AES 文本加密和 TOTP/HOTP 验证码工具，不访问网络，也不依赖外部运行时。",
+  "categories": [
+    "developer-tools"
+  ],
+  "keywords": [
+    "codec",
+    "base64",
+    "crypto",
+    "aes",
+    "otp",
+    "totp"
+  ],
   "engines": {
-    "onetcli": ">=0.24.5",
+    "onetcli": ">=1.2.3",
     "nsh": "0.3.0"
   },
   "api": {
@@ -15,19 +26,26 @@
     "shell": "1.0"
   },
   "permissions": [
-    "shell:exec",
-    "fs:read:/etc",
-    "fs:write:/etc"
+    "shell:exec"
   ],
   "contributes": {
     "shellApp": {
-      "title": "开发工具",
-      "description": "JSON、编码、加解密、文本对比、OTP 与 Hosts 编辑。",
+      "title": "开发者工具箱",
+      "description": "编码摘要、AES 与 OTP 本地工具",
       "entry": "ui/dist/bundle.js",
+      "category": "developer-tools",
+      "keywords": [
+        "codec",
+        "base64",
+        "crypto",
+        "aes",
+        "otp",
+        "totp"
+      ],
       "backends": {},
-      "modules": ["log"],
-      "category": "text",
-      "keywords": ["json", "base64", "hash", "aes", "encrypt", "diff", "otp", "totp", "hotp", "hosts"]
+      "modules": [
+        "log"
+      ]
     }
   }
 }

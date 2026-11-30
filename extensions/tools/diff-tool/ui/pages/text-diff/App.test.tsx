@@ -2,7 +2,6 @@ import { expect, open, test } from "nsh/test";
 
 test("独立文本对比从编辑态切换到并排结果", async () => {
   const app = await open("../../App.tsx", { width: 1200, height: 850 });
-  await app.press("工具页 文本对比");
   await app.type("id:left-input", "alpha\nbeta\n");
   await app.type("id:right-input", "alpha\ngamma\n");
   await app.press("开始对比");
@@ -20,7 +19,6 @@ test("独立文本对比从编辑态切换到并排结果", async () => {
 
 test("交换左右与空输入错误保持工作流可用", async () => {
   const app = await open("../../App.tsx", { width: 1200, height: 850 });
-  await app.press("工具页 文本对比");
   await app.type("id:left-input", "one\n");
   await app.type("id:right-input", "two\n");
   await app.press("交换左右");

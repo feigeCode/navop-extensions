@@ -26,7 +26,9 @@ extensions/
     opengauss/    Rust openGauss IPC 数据库驱动
     oracle-go/    Go Oracle IPC 数据库驱动（纯 Go，godror）
   tools/
-    developer-toolbox/ 开发工具单入口：原生 JSON、编码摘要、AES、文本对比、OTP 与 Hosts
+    developer-toolbox/ 开发工具单入口：编码摘要、AES 与 OTP
+    diff-tool/        独立文本对比与补丁导出工具
+    hosts-editor/     独立跨平台 Hosts 编辑器
   remote-desktop/
     rdp/          Rust RDP 远程桌面 provider
     rdp-helper/   Rust RDP helper 二进制（Cargo workspace）

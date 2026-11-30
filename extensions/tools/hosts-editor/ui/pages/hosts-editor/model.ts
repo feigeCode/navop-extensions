@@ -16,8 +16,8 @@ export type HostDocument = { lines: HostLine[]; eol: "\n" | "\r\n"; trailingNewl
 
 export function hostPath(platform: string): string {
   if (platform === "macos" || platform === "darwin" || platform === "linux") return "/etc/hosts";
-  // 当前宿主无法把 Windows 盘符路径转换成文件权限，避免展示一个实际不可保存的编辑器。
-  throw new Error("Hosts 编辑器当前仅支持 macOS 和 Linux 桌面平台。");
+  if (platform === "windows" || platform === "win32") return "%SYSTEMROOT%\\System32\\drivers\\etc\\hosts";
+  throw new Error("Hosts 编辑器仅支持 macOS、Linux 和 Windows 桌面平台。");
 }
 
 function validIpv4(ip: string): boolean {
