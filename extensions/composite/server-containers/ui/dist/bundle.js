@@ -1,8 +1,8 @@
-import { append, bindProp, component, element, insert, prop, setup, text } from "nsh:rt";
-import { cleanup, effect, host, mount, nativeModule, signal, token } from "nsh";
+import { append, bindProp, component, element, insert, prop, setup, spread, text } from "nsh:rt";
+import { PanResponder, cleanup, effect, host, mount, nativeModule, signal, token } from "nsh";
 
 //#region \0nsh-app
-setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.11\",\"build\":13,\"development\":true}");
+setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.12\",\"build\":14,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/navop.ts
@@ -777,6 +777,15 @@ const LOG_TAIL_LINES = 200;
 const LOG_BUFFER_LIMIT = 5e3;
 /** 跟随刷新的间隔。 */
 const LOG_FOLLOW_MS = 1500;
+/** 日志面板默认高度、拖拽下限与上限（像素）。 */
+const LOG_PANEL_HEIGHT = 240;
+const LOG_PANEL_MIN_HEIGHT = 140;
+const LOG_PANEL_MAX_HEIGHT = 900;
+/** 把拖拽出来的高度夹进可读区间：面板不塌成一条，也不把容器列表挤没。 */
+function clampLogPanelHeight(height) {
+	if (!Number.isFinite(height)) return 240;
+	return Math.min(900, Math.max(140, Math.round(height)));
+}
 const TS_PREFIX = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s(.*)$/;
 /** 把 `docker logs --timestamps` 的输出拆成「时间戳 + 正文」。 */
 function parseLogLines(stdout) {
@@ -1262,7 +1271,7 @@ function PanelBody(props) {
 //#region pages/docker/App.tsx
 const REFRESH_MS$1 = 5e3;
 /** 日志区高度，点：固定高度让标题行下的 Scroll 有确定的可用空间。 */
-const LOG_PANEL_HEIGHT$1 = 240;
+const LOG_PANEL_INITIAL_HEIGHT$1 = 240;
 /** `docker ps --format '{{json .}}'` 每行一个 JSON 对象；坏行跳过而不是整页失败。 */
 function parseContainers(stdout) {
 	const rows = [];
@@ -1309,6 +1318,18 @@ function DockerPanel() {
 	const selectedId = signal(null);
 	const selectedName = signal("");
 	const tail = createLogTail();
+	const logHeight = signal(LOG_PANEL_INITIAL_HEIGHT$1);
+	const logDragOrigin = { current: LOG_PANEL_INITIAL_HEIGHT$1 };
+	const logResize = PanResponder.create({
+		onStartShouldSetPanResponder: () => true,
+		onMoveShouldSetPanResponder: () => true,
+		onPanResponderGrant: () => {
+			logDragOrigin.current = logHeight();
+		},
+		onPanResponderMove: (_event, gesture) => {
+			logHeight.set(clampLogPanelHeight(logDragOrigin.current - gesture.dy));
+		}
+	});
 	const pendingAction = signal(null);
 	const actionBusy = signal(false);
 	let seq = 0;
@@ -1680,11 +1701,28 @@ function DockerPanel() {
 				const __nsh_hv10 = element("view");
 				bindProp(__nsh_hv10, "style", () => ({
 					flexShrink: 1,
-					height: LOG_PANEL_HEIGHT$1,
+					height: logHeight(),
 					borderTopWidth: 1,
 					borderTopColor: c.line(),
 					flexDirection: "column"
 				}));
+				const __nsh_hv11 = element("view");
+				spread(__nsh_hv11, logResize.panHandlers);
+				prop(__nsh_hv11, "style", {
+					flexShrink: 0,
+					height: 8,
+					cursor: "row-resize",
+					alignItems: "center",
+					justifyContent: "center"
+				});
+				const __nsh_hv12 = element("view");
+				bindProp(__nsh_hv12, "style", () => ({
+					width: 36,
+					height: 2,
+					backgroundColor: c.line()
+				}));
+				append(__nsh_hv11, __nsh_hv12);
+				append(__nsh_hv10, __nsh_hv11);
 				insert(__nsh_hv10, component(LogConsole, {
 					compact: true,
 					tail,
@@ -1789,7 +1827,7 @@ function ContainerLogsPage(props) {
 const REFRESH_MS = 5e3;
 const LOG_TAIL = 200;
 /** 日志区高度，点：固定高度让标题行下的 Scroll 有确定的可用空间。 */
-const LOG_PANEL_HEIGHT = 180;
+const LOG_PANEL_INITIAL_HEIGHT = 180;
 function kubectlPodsCommand(namespace) {
 	return `kubectl get pods ${namespace.trim().length === 0 ? "--all-namespaces" : `-n ${shellQuote(namespace.trim())}`} -o json`;
 }
@@ -1847,6 +1885,18 @@ function KubernetesPanel() {
 	const autoRefresh = signal(false);
 	const selected = signal(null);
 	const logs = signal("");
+	const logHeight = signal(LOG_PANEL_INITIAL_HEIGHT);
+	const logDragOrigin = { current: LOG_PANEL_INITIAL_HEIGHT };
+	const logResize = PanResponder.create({
+		onStartShouldSetPanResponder: () => true,
+		onMoveShouldSetPanResponder: () => true,
+		onPanResponderGrant: () => {
+			logDragOrigin.current = logHeight();
+		},
+		onPanResponderMove: (_event, gesture) => {
+			logHeight.set(clampLogPanelHeight(logDragOrigin.current - gesture.dy));
+		}
+	});
 	const logsLoading = signal(false);
 	let seq = 0;
 	function visiblePods() {
@@ -2146,11 +2196,28 @@ function KubernetesPanel() {
 				const __nsh_hv11 = element("view");
 				bindProp(__nsh_hv11, "style", () => ({
 					flexShrink: 1,
-					height: LOG_PANEL_HEIGHT,
+					height: logHeight(),
 					borderTopWidth: 1,
 					borderTopColor: c.line(),
 					flexDirection: "column"
 				}));
+				const __nsh_hv12 = element("view");
+				spread(__nsh_hv12, logResize.panHandlers);
+				prop(__nsh_hv12, "style", {
+					flexShrink: 0,
+					height: 8,
+					cursor: "row-resize",
+					alignItems: "center",
+					justifyContent: "center"
+				});
+				const __nsh_hv13 = element("view");
+				bindProp(__nsh_hv13, "style", () => ({
+					width: 36,
+					height: 2,
+					backgroundColor: c.line()
+				}));
+				append(__nsh_hv12, __nsh_hv13);
+				append(__nsh_hv11, __nsh_hv12);
 				insert(__nsh_hv11, [component(Row, {
 					style: {
 						paddingHorizontal: 12,
@@ -2159,10 +2226,10 @@ function KubernetesPanel() {
 					},
 					get children() {
 						return [(() => {
-							const __nsh_hv12 = element("text");
-							bindProp(__nsh_hv12, "style", () => t.label);
-							insert(__nsh_hv12, () => `${selected()?.namespace}/${selected()?.name} 日志`);
-							return __nsh_hv12;
+							const __nsh_hv14 = element("text");
+							bindProp(__nsh_hv14, "style", () => t.label);
+							insert(__nsh_hv14, () => `${selected()?.namespace}/${selected()?.name} 日志`);
+							return __nsh_hv14;
 						})(), component(IconButton, {
 							glyph: "×",
 							label: "关闭日志",
@@ -2170,21 +2237,21 @@ function KubernetesPanel() {
 						})];
 					}
 				}), () => logsLoading() ? component(Loading, { label: "正在读取 Pod 日志…" }) : (() => {
-					const __nsh_hv13 = element("scroll");
-					prop(__nsh_hv13, "style", {
+					const __nsh_hv15 = element("scroll");
+					prop(__nsh_hv15, "style", {
 						flex: 1,
 						minHeight: 0
 					});
-					const __nsh_hv14 = element("text");
-					bindProp(__nsh_hv14, "style", () => ({
+					const __nsh_hv16 = element("text");
+					bindProp(__nsh_hv16, "style", () => ({
 						...t.mono,
 						fontSize: 11,
 						color: c.text(),
 						paddingHorizontal: 12
 					}));
-					insert(__nsh_hv14, () => logs());
-					append(__nsh_hv13, __nsh_hv14);
-					return __nsh_hv13;
+					insert(__nsh_hv16, () => logs());
+					append(__nsh_hv15, __nsh_hv16);
+					return __nsh_hv15;
 				})()]);
 				return __nsh_hv11;
 			})() : null,
