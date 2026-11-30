@@ -18,13 +18,14 @@ import { c, t } from "../../lib/theme";
 import { errorMessage } from "../../lib/format";
 import {
   commandFailure,
-  listServerTargets,
+  currentServerTarget,
+  noConnectionHint,
   nowClock,
   runServerCommand,
   shellQuote,
   type ServerTarget,
 } from "../../lib/server";
-import { NoTarget, PanelBody, PanelFooter, TargetBar } from "../../lib/panel";
+import { NoTarget, PanelBody, PanelFooter } from "../../lib/panel";
 
 export type KubePod = {
   name: string;
@@ -100,8 +101,8 @@ export function formatAge(creationTimestamp: string | undefined, now: number = D
 }
 
 export default function KubernetesPanel() {
-  const targets = signal<ServerTarget[]>([]);
-  const targetId = signal<string | null>(null);
+  // 面板只跟随打开它的终端：这里存的就是宿主给的当前连接，没有切换入口。
+  const current = signal<ServerTarget | null>(null);
   const pods = signal<KubePod[]>([]);
   const namespace = signal("");
   const scope = signal("pods");
@@ -116,10 +117,6 @@ export default function KubernetesPanel() {
   const logsLoading = signal(false);
   let seq = 0;
 
-  function currentTarget(): ServerTarget | null {
-    return targets().find((item) => item.sessionId === targetId()) ?? targets()[0] ?? null;
-  }
-
   function visiblePods(): KubePod[] {
     const needle = query().trim().toLowerCase();
     if (needle.length === 0) return pods();
@@ -129,14 +126,14 @@ export default function KubernetesPanel() {
   }
 
   async function load(force = false) {
-    const target = currentTarget();
-    if (!target) return;
+    const server = current();
+    if (!server) return;
     if (busy() && !force) return;
     const mine = ++seq;
     busy.set(true);
     if (pods().length === 0) loading.set(true);
     try {
-      const result = await runServerCommand(target, kubectlPodsCommand(namespace()), 20_000);
+      const result = await runServerCommand(server, kubectlPodsCommand(namespace()), 20_000);
       if (mine !== seq) return;
       const failure = commandFailure(result, "kubectl get pods 失败");
       if (failure !== null) {
@@ -157,13 +154,12 @@ export default function KubernetesPanel() {
     }
   }
 
-  async function loadTargets() {
+  async function resolveTarget() {
     loading.set(true);
     try {
-      const list = await listServerTargets();
-      targets.set(list);
-      if (list.length > 0 && targetId() === null) targetId.set(list[0].sessionId);
-      if (list.length === 0) {
+      const resolved = await currentServerTarget();
+      current.set(resolved);
+      if (!resolved) {
         loading.set(false);
         return;
       }
@@ -175,13 +171,13 @@ export default function KubernetesPanel() {
   }
 
   async function openLogs(pod: KubePod) {
-    const target = currentTarget();
-    if (!target) return;
+    const server = current();
+    if (!server) return;
     selected.set(pod);
     logs.set("");
     logsLoading.set(true);
     try {
-      const result = await runServerCommand(target, kubectlLogsCommand(pod.namespace, pod.name));
+      const result = await runServerCommand(server, kubectlLogsCommand(pod.namespace, pod.name));
       logs.set(result.stdout || result.stderr || "（这个 Pod 还没有日志输出）");
     } catch (failure) {
       logs.set(errorMessage(failure));
@@ -196,7 +192,7 @@ export default function KubernetesPanel() {
     cleanup(() => clearInterval(timer));
   });
 
-  void loadTargets();
+  void resolveTarget();
 
   return (
     <PanelBody>
@@ -211,7 +207,7 @@ export default function KubernetesPanel() {
         }}
       >
         <Text style={{ ...t.h2, flex: 1 }}>
-          {`Kubernetes${currentTarget() ? ` · ${currentTarget()?.label}` : ""}`}
+          {`Kubernetes${current() ? ` · ${current()?.label}` : ""}`}
         </Text>
         <Button
           label={autoRefresh() ? "停止刷新" : "自动刷新"}
@@ -221,17 +217,6 @@ export default function KubernetesPanel() {
         />
         <IconButton glyph="⟳" label="刷新 Pod" onPress={() => void load(true)} disabled={busy()} />
       </Row>
-
-      <TargetBar
-        targets={targets()}
-        currentId={currentTarget()?.sessionId ?? null}
-        onSelect={(id) => {
-          targetId.set(id);
-          pods.set([]);
-          selected.set(null);
-          void load(true);
-        }}
-      />
 
       <Row gap={8} style={{ paddingHorizontal: 12, paddingVertical: 8, flexShrink: 0 }}>
         <Segmented
@@ -308,11 +293,8 @@ export default function KubernetesPanel() {
         </View>
       ) : null}
 
-      {targets().length === 0 && !loading() ? (
-        <NoTarget
-          hint="打开一个装有 kubectl 的 SSH 或本地终端后，这里会列出它当前上下文里的 Pod。"
-          onRetry={() => void loadTargets()}
-        />
+      {current() === null && !loading() ? (
+        <NoTarget hint={noConnectionHint()} onRetry={() => void resolveTarget()} />
       ) : loading() && pods().length === 0 ? (
         <Loading label="正在执行 kubectl get pods…" />
       ) : error() !== null && pods().length === 0 ? (

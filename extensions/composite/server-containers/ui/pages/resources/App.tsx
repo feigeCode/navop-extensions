@@ -7,12 +7,13 @@ import { c, r, t } from "../../lib/theme";
 import { errorMessage } from "../../lib/format";
 import {
   commandFailure,
-  listServerTargets,
+  currentServerTarget,
+  noConnectionHint,
   nowClock,
   runServerCommand,
   type ServerTarget,
 } from "../../lib/server";
-import { NoTarget, PanelBody, PanelFooter, TargetBar } from "../../lib/panel";
+import { NoTarget, PanelBody, PanelFooter } from "../../lib/panel";
 
 export type ResourceKind = "processes" | "images" | "volumes" | "networks" | "compose";
 export type ResourceRow = { id: string; title: string; subtitle: string; status: string };
@@ -132,18 +133,14 @@ export function parseResources(kind: Exclude<ResourceKind, "processes">, stdout:
 }
 
 export default function ResourcePanel(props: { kind: ResourceKind }) {
-  const targets = signal<ServerTarget[]>([]);
-  const targetId = signal<string | null>(null);
+  // 面板只跟随打开它的终端：这里存的就是宿主给的当前连接，没有切换入口。
+  const current = signal<ServerTarget | null>(null);
   const rows = signal<ResourceRow[]>([]);
   const query = signal("");
   const loading = signal(true);
   const error = signal<string | null>(null);
   const updatedAt = signal("");
   let seq = 0;
-
-  function currentTarget(): ServerTarget | null {
-    return targets().find((item) => item.sessionId === targetId()) ?? targets()[0] ?? null;
-  }
 
   function visibleRows(): ResourceRow[] {
     const needle = query().trim().toLowerCase();
@@ -154,12 +151,12 @@ export default function ResourcePanel(props: { kind: ResourceKind }) {
   }
 
   async function load() {
-    const target = currentTarget();
-    if (!target) return;
+    const server = current();
+    if (!server) return;
     const mine = ++seq;
     if (rows().length === 0) loading.set(true);
     try {
-      const result = await runServerCommand(target, resourceCommand(props.kind), 20_000);
+      const result = await runServerCommand(server, resourceCommand(props.kind), 20_000);
       if (mine !== seq) return;
       const failure = commandFailure(result, `${resourceTitle(props.kind)}读取失败`);
       if (failure !== null) {
@@ -183,13 +180,11 @@ export default function ResourcePanel(props: { kind: ResourceKind }) {
 
   async function init() {
     try {
-      const list = await listServerTargets();
-      targets.set(list);
-      if (list.length > 0) targetId.set(list[0].sessionId);
+      current.set(await currentServerTarget());
     } catch (failure) {
       error.set(errorMessage(failure));
     }
-    if (targets().length === 0) {
+    if (current() === null) {
       loading.set(false);
       return;
     }
@@ -213,15 +208,6 @@ export default function ResourcePanel(props: { kind: ResourceKind }) {
         <Text style={{ ...t.h2, flex: 1 }}>{resourceTitle(props.kind)}</Text>
         <IconButton glyph="⟳" label={`刷新${resourceTitle(props.kind)}`} onPress={() => void load()} />
       </Row>
-      <TargetBar
-        targets={targets()}
-        currentId={currentTarget()?.sessionId ?? null}
-        onSelect={(id) => {
-          targetId.set(id);
-          rows.set([]);
-          void load();
-        }}
-      />
       <Row gap={8} style={{ paddingHorizontal: 12, paddingVertical: 8, flexShrink: 0 }}>
         <View
           style={{
@@ -255,8 +241,8 @@ export default function ResourcePanel(props: { kind: ResourceKind }) {
           <Notice message={error() ?? ""} tone="danger" />
         </View>
       ) : null}
-      {targets().length === 0 && !loading() ? (
-        <NoTarget hint="打开 SSH 或本地终端后即可读取。" onRetry={() => void init()} />
+      {current() === null && !loading() ? (
+        <NoTarget hint={noConnectionHint()} onRetry={() => void init()} />
       ) : loading() && rows().length === 0 ? (
         <Loading label={`正在读取${resourceTitle(props.kind)}…`} />
       ) : error() !== null && rows().length === 0 ? (

@@ -2,7 +2,7 @@ import { append, bindProp, component, element, insert, prop, setup, text } from 
 import { cleanup, effect, host, mount, nativeModule, signal, token } from "nsh";
 
 //#region \0nsh-app
-setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.5\",\"build\":8,\"development\":true}");
+setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.6\",\"build\":9,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/navop.ts
@@ -309,18 +309,20 @@ function ListRow(props) {
 						minWidth: 0
 					});
 					const __nsh_hv23 = element("text");
-					prop(__nsh_hv23, "numberOfLines", 1);
 					bindProp(__nsh_hv23, "style", () => ({
 						fontSize: 13,
 						fontWeight: "500",
-						color: c.text()
+						color: c.text(),
+						numberOfLines: 1
 					}));
 					insert(__nsh_hv23, () => props.title);
 					append(__nsh_hv22, __nsh_hv23);
 					insert(__nsh_hv22, () => props.subtitle === void 0 ? null : (() => {
 						const __nsh_hv24 = element("text");
-						prop(__nsh_hv24, "numberOfLines", 1);
-						bindProp(__nsh_hv24, "style", () => t.meta);
+						bindProp(__nsh_hv24, "style", () => ({
+							...t.meta,
+							numberOfLines: 1
+						}));
 						insert(__nsh_hv24, () => props.subtitle);
 						return __nsh_hv24;
 					})());
@@ -510,15 +512,15 @@ function ConfirmBar(props) {
 		get children() {
 			return [
 				(() => {
-					const __nsh_hv70 = element("text");
-					bindProp(__nsh_hv70, "style", () => ({
+					const __nsh_hv71 = element("text");
+					bindProp(__nsh_hv71, "style", () => ({
 						flex: 1,
 						minWidth: 0,
 						fontSize: 12,
 						color: c.text()
 					}));
-					insert(__nsh_hv70, () => props.message);
-					return __nsh_hv70;
+					insert(__nsh_hv71, () => props.message);
+					return __nsh_hv71;
 				})(),
 				component(Button, {
 					label: "取消",
@@ -547,13 +549,13 @@ function ConfirmBar(props) {
 /** 一行提示（操作结果/错误），`tone` 决定颜色。 */
 function Notice(props) {
 	return (() => {
-		const __nsh_hv71 = element("text");
-		bindProp(__nsh_hv71, "style", () => ({
+		const __nsh_hv72 = element("text");
+		bindProp(__nsh_hv72, "style", () => ({
 			fontSize: 11.5,
 			color: props.tone === void 0 ? c.muted() : toneColor(pick(props.tone))
 		}));
-		insert(__nsh_hv71, () => props.message);
-		return __nsh_hv71;
+		insert(__nsh_hv72, () => props.message);
+		return __nsh_hv72;
 	})();
 }
 
@@ -572,6 +574,15 @@ function errorMessage(error) {
 //#endregion
 //#region lib/server.ts
 const COMMAND_TIMEOUT_MS = 15e3;
+/** 面板上下文；只有从终端侧栏打开的面板才有（tab 入口没有“当前连接”）。 */
+function panelConnection() {
+	if (params.surface !== "panel") return null;
+	return params.context ?? null;
+}
+/** 拿不到当前连接时的说明。 */
+function noConnectionHint() {
+	return params.surface === "panel" ? "当前终端还没有连上，连上后点重试即可。" : "请从服务器终端的侧栏打开这个面板。";
+}
 function toTarget(session) {
 	return {
 		sessionId: session.sessionId,
@@ -579,9 +590,53 @@ function toTarget(session) {
 		ssh: session.kind === "Ssh"
 	};
 }
-/** 已连接的会话就是可选的服务器；缺省取第一个。 */
-async function listServerTargets() {
-	return (await listTerminals()).filter((session) => session.connected).map(toTarget);
+/**
+* 在会话列表里定位面板所属的那台终端。
+*
+* 会话 id 会随 SSH 重连变化（每次注册都是新 id），所以先按 sessionId 精确匹配，
+* 再用 connectionId 找回重连后的同一台机器；本地终端只有 sessionId。
+* 纯函数：宿主数据面不可达时也能单测这条绑定规则。
+*/
+function pickSession(sessions, connection) {
+	if (!connection) return null;
+	const live = sessions.filter((session) => session.connected);
+	if (connection.sessionId) {
+		const exact = live.find((session) => session.sessionId === connection.sessionId);
+		if (exact) return exact;
+	}
+	if (connection.connectionId !== null && connection.connectionId !== void 0) return live.find((session) => session.connectionId !== void 0 && String(session.connectionId) === String(connection.connectionId)) ?? null;
+	return null;
+}
+/**
+* 只用宿主给的连接事实拼出目标：会话列表暂时查不到时的兜底。
+*
+* 面板自己就是“那台终端上的面板”，宿主已经把 sessionId/kind/label 写进上下文，
+* 数据面短暂不可用不该让整个面板变成不可用。
+*/
+function targetFromContext(connection) {
+	if (!connection.sessionId) return null;
+	const ssh = connection.connectionKind !== "Local";
+	return {
+		sessionId: connection.sessionId,
+		label: connection.label ?? (ssh ? "当前服务器" : "本地终端"),
+		ssh
+	};
+}
+/** 老宿主 / tab 入口拿不到上下文时的退路：第一个已连接的会话。 */
+function firstConnected(sessions) {
+	return sessions.find((session) => session.connected) ?? null;
+}
+/** 面板绑定的当前连接：宿主打开面板时所在的那台终端。 */
+async function currentServerTarget() {
+	const connection = panelConnection();
+	let sessions;
+	try {
+		sessions = await listTerminals();
+	} catch {
+		return connection ? targetFromContext(connection) : null;
+	}
+	const session = connection ? pickSession(sessions, connection) : firstConnected(sessions);
+	return session ? toTarget(session) : null;
 }
 /** 单引号包裹 + 内部转义：路径/关键字不会被 shell 当成命令注入。 */
 function shellQuote(value) {
@@ -629,40 +684,9 @@ function nowClock() {
 
 //#endregion
 //#region lib/panel.tsx
-function TargetBar(props) {
-	if (props.targets.length <= 1) return null;
-	return (() => {
-		const __nsh_hv0 = element("scroll");
-		prop(__nsh_hv0, "horizontal", true);
-		prop(__nsh_hv0, "style", {
-			flexShrink: 0,
-			maxHeight: 40
-		});
-		insert(__nsh_hv0, component(Row, {
-			gap: 6,
-			style: {
-				paddingHorizontal: 12,
-				paddingVertical: 6
-			},
-			get children() {
-				return props.targets.map((item) => component(Button, {
-					get label() {
-						return item.label;
-					},
-					small: true,
-					get tone() {
-						return item.sessionId === props.currentId ? "primary" : "ghost";
-					},
-					onPress: () => props.onSelect(item.sessionId)
-				}));
-			}
-		}));
-		return __nsh_hv0;
-	})();
-}
 function NoTarget(props) {
 	return component(Empty, {
-		title: "没有已连接的终端会话",
+		title: "当前连接不可用",
 		get hint() {
 			return props.hint;
 		},
@@ -691,15 +715,15 @@ function PanelFooter(props) {
 		},
 		get children() {
 			return [(() => {
+				const __nsh_hv0 = element("text");
+				bindProp(__nsh_hv0, "style", () => t.meta);
+				insert(__nsh_hv0, () => props.left);
+				return __nsh_hv0;
+			})(), (() => {
 				const __nsh_hv1 = element("text");
 				bindProp(__nsh_hv1, "style", () => t.meta);
-				insert(__nsh_hv1, () => props.left);
+				insert(__nsh_hv1, () => props.right);
 				return __nsh_hv1;
-			})(), (() => {
-				const __nsh_hv2 = element("text");
-				bindProp(__nsh_hv2, "style", () => t.meta);
-				insert(__nsh_hv2, () => props.right);
-				return __nsh_hv2;
 			})()];
 		}
 	});
@@ -707,16 +731,16 @@ function PanelFooter(props) {
 /** 面板根容器：统一背景与纵向布局边界。 */
 function PanelBody(props) {
 	return (() => {
-		const __nsh_hv3 = element("view");
-		bindProp(__nsh_hv3, "style", () => ({
+		const __nsh_hv2 = element("view");
+		bindProp(__nsh_hv2, "style", () => ({
 			flex: 1,
 			minHeight: 0,
 			minWidth: 0,
 			flexDirection: "column",
 			backgroundColor: c.bg()
 		}));
-		insert(__nsh_hv3, () => props.children);
-		return __nsh_hv3;
+		insert(__nsh_hv2, () => props.children);
+		return __nsh_hv2;
 	})();
 }
 
@@ -763,8 +787,7 @@ function dockerLogsCommand(id) {
 	return `docker logs --tail ${LOG_TAIL$1} ${shellQuote(id)} 2>&1`;
 }
 function DockerPanel() {
-	const targets = signal([]);
-	const targetId = signal(null);
+	const current = signal(null);
 	const rows = signal([]);
 	const showAll = signal("all");
 	const query = signal("");
@@ -779,23 +802,20 @@ function DockerPanel() {
 	const pendingAction = signal(null);
 	const actionBusy = signal(false);
 	let seq = 0;
-	function currentTarget() {
-		return targets().find((item) => item.sessionId === targetId()) ?? targets()[0] ?? null;
-	}
 	function visibleRows() {
 		const needle = query().trim().toLowerCase();
 		if (needle.length === 0) return rows();
 		return rows().filter((row) => `${row.name} ${row.image} ${row.id}`.toLowerCase().includes(needle));
 	}
 	async function load(force = false) {
-		const target = currentTarget();
-		if (!target) return;
+		const server = current();
+		if (!server) return;
 		if (busy() && !force) return;
 		const mine = ++seq;
 		busy.set(true);
 		if (rows().length === 0) loading.set(true);
 		try {
-			const result = await runServerCommand(target, dockerListCommand(showAll() === "all"));
+			const result = await runServerCommand(server, dockerListCommand(showAll() === "all"));
 			if (mine !== seq) return;
 			const failure = commandFailure(result, "docker ps 失败");
 			if (failure !== null) error.set(failure);
@@ -814,13 +834,12 @@ function DockerPanel() {
 			}
 		}
 	}
-	async function loadTargets() {
+	async function resolveTarget() {
 		loading.set(true);
 		try {
-			const list = await listServerTargets();
-			targets.set(list);
-			if (list.length > 0 && targetId() === null) targetId.set(list[0].sessionId);
-			if (list.length === 0) {
+			const resolved = await currentServerTarget();
+			current.set(resolved);
+			if (!resolved) {
 				loading.set(false);
 				return;
 			}
@@ -831,13 +850,13 @@ function DockerPanel() {
 		}
 	}
 	async function openLogs(row) {
-		const target = currentTarget();
-		if (!target) return;
+		const server = current();
+		if (!server) return;
 		selectedId.set(row.id);
 		logs.set("");
 		logsLoading.set(true);
 		try {
-			const result = await runServerCommand(target, dockerLogsCommand(row.id));
+			const result = await runServerCommand(server, dockerLogsCommand(row.id));
 			logs.set(result.stdout || result.stderr || "（这个容器还没有日志输出）");
 		} catch (failure) {
 			logs.set(errorMessage(failure));
@@ -847,11 +866,11 @@ function DockerPanel() {
 	}
 	async function runAction() {
 		const pending = pendingAction();
-		const target = currentTarget();
-		if (!pending || !target) return;
+		const server = current();
+		if (!pending || !server) return;
 		actionBusy.set(true);
 		try {
-			const result = await runServerCommand(target, dockerActionCommand(pending.action, pending.id));
+			const result = await runServerCommand(server, dockerActionCommand(pending.action, pending.id));
 			const failure = commandFailure(result, `docker ${pending.action} 失败`);
 			if (failure !== null) error.set(failure);
 			else {
@@ -870,7 +889,7 @@ function DockerPanel() {
 		const timer = setInterval(() => void load(), REFRESH_MS$1);
 		cleanup(() => clearInterval(timer));
 	});
-	loadTargets();
+	resolveTarget();
 	return component(PanelBody, { get children() {
 		return [
 			component(Row, {
@@ -892,7 +911,7 @@ function DockerPanel() {
 								...t.h2,
 								flex: 1
 							}));
-							insert(__nsh_hv0, () => `服务器容器${currentTarget() ? ` · ${currentTarget()?.label}` : ""}`);
+							insert(__nsh_hv0, () => `服务器容器${current() ? ` · ${current()?.label}` : ""}`);
 							return __nsh_hv0;
 						})(),
 						component(Button, {
@@ -914,21 +933,6 @@ function DockerPanel() {
 							}
 						})
 					];
-				}
-			}),
-			component(TargetBar, {
-				get targets() {
-					return targets();
-				},
-				get currentId() {
-					return currentTarget()?.sessionId ?? null;
-				},
-				onSelect: (id) => {
-					targetId.set(id);
-					rows.set([]);
-					logs.set("");
-					selectedId.set(null);
-					load(true);
 				}
 			}),
 			component(Row, {
@@ -992,7 +996,7 @@ function DockerPanel() {
 				});
 				insert(__nsh_hv3, component(ConfirmBar, {
 					get message() {
-						return `确认在 ${currentTarget()?.label ?? "当前服务器"} 上 ${pendingAction()?.action} 容器 ${pendingAction()?.name}？`;
+						return `确认在 ${current()?.label ?? "当前服务器"} 上 ${pendingAction()?.action} 容器 ${pendingAction()?.name}？`;
 					},
 					get confirmLabel() {
 						return pendingAction()?.action ?? "";
@@ -1019,9 +1023,11 @@ function DockerPanel() {
 				}));
 				return __nsh_hv4;
 			})() : null,
-			() => targets().length === 0 && !loading() ? component(NoTarget, {
-				hint: "打开一个 SSH 或本地终端后，这里会直接列出那台机器上的 Docker 容器。",
-				onRetry: () => void loadTargets()
+			() => current() === null && !loading() ? component(NoTarget, {
+				get hint() {
+					return noConnectionHint();
+				},
+				onRetry: () => void resolveTarget()
 			}) : loading() && rows().length === 0 ? component(Loading, { label: "正在执行 docker ps…" }) : error() !== null && rows().length === 0 ? component(LoadError, {
 				get message() {
 					return error() ?? "";
@@ -1244,8 +1250,7 @@ function formatAge(creationTimestamp, now = Date.now()) {
 	return `${Math.floor(seconds / 86400)}d`;
 }
 function KubernetesPanel() {
-	const targets = signal([]);
-	const targetId = signal(null);
+	const current = signal(null);
 	const pods = signal([]);
 	const namespace = signal("");
 	const scope = signal("pods");
@@ -1259,23 +1264,20 @@ function KubernetesPanel() {
 	const logs = signal("");
 	const logsLoading = signal(false);
 	let seq = 0;
-	function currentTarget() {
-		return targets().find((item) => item.sessionId === targetId()) ?? targets()[0] ?? null;
-	}
 	function visiblePods() {
 		const needle = query().trim().toLowerCase();
 		if (needle.length === 0) return pods();
 		return pods().filter((pod) => `${pod.namespace} ${pod.name} ${pod.node}`.toLowerCase().includes(needle));
 	}
 	async function load(force = false) {
-		const target = currentTarget();
-		if (!target) return;
+		const server = current();
+		if (!server) return;
 		if (busy() && !force) return;
 		const mine = ++seq;
 		busy.set(true);
 		if (pods().length === 0) loading.set(true);
 		try {
-			const result = await runServerCommand(target, kubectlPodsCommand(namespace()), 2e4);
+			const result = await runServerCommand(server, kubectlPodsCommand(namespace()), 2e4);
 			if (mine !== seq) return;
 			const failure = commandFailure(result, "kubectl get pods 失败");
 			if (failure !== null) error.set(failure);
@@ -1294,13 +1296,12 @@ function KubernetesPanel() {
 			}
 		}
 	}
-	async function loadTargets() {
+	async function resolveTarget() {
 		loading.set(true);
 		try {
-			const list = await listServerTargets();
-			targets.set(list);
-			if (list.length > 0 && targetId() === null) targetId.set(list[0].sessionId);
-			if (list.length === 0) {
+			const resolved = await currentServerTarget();
+			current.set(resolved);
+			if (!resolved) {
 				loading.set(false);
 				return;
 			}
@@ -1311,13 +1312,13 @@ function KubernetesPanel() {
 		}
 	}
 	async function openLogs(pod) {
-		const target = currentTarget();
-		if (!target) return;
+		const server = current();
+		if (!server) return;
 		selected.set(pod);
 		logs.set("");
 		logsLoading.set(true);
 		try {
-			const result = await runServerCommand(target, kubectlLogsCommand(pod.namespace, pod.name));
+			const result = await runServerCommand(server, kubectlLogsCommand(pod.namespace, pod.name));
 			logs.set(result.stdout || result.stderr || "（这个 Pod 还没有日志输出）");
 		} catch (failure) {
 			logs.set(errorMessage(failure));
@@ -1330,7 +1331,7 @@ function KubernetesPanel() {
 		const timer = setInterval(() => void load(), REFRESH_MS);
 		cleanup(() => clearInterval(timer));
 	});
-	loadTargets();
+	resolveTarget();
 	return component(PanelBody, { get children() {
 		return [
 			component(Row, {
@@ -1352,7 +1353,7 @@ function KubernetesPanel() {
 								...t.h2,
 								flex: 1
 							}));
-							insert(__nsh_hv0, () => `Kubernetes${currentTarget() ? ` · ${currentTarget()?.label}` : ""}`);
+							insert(__nsh_hv0, () => `Kubernetes${current() ? ` · ${current()?.label}` : ""}`);
 							return __nsh_hv0;
 						})(),
 						component(Button, {
@@ -1374,20 +1375,6 @@ function KubernetesPanel() {
 							}
 						})
 					];
-				}
-			}),
-			component(TargetBar, {
-				get targets() {
-					return targets();
-				},
-				get currentId() {
-					return currentTarget()?.sessionId ?? null;
-				},
-				onSelect: (id) => {
-					targetId.set(id);
-					pods.set([]);
-					selected.set(null);
-					load(true);
 				}
 			}),
 			component(Row, {
@@ -1496,9 +1483,11 @@ function KubernetesPanel() {
 				}));
 				return __nsh_hv5;
 			})() : null,
-			() => targets().length === 0 && !loading() ? component(NoTarget, {
-				hint: "打开一个装有 kubectl 的 SSH 或本地终端后，这里会列出它当前上下文里的 Pod。",
-				onRetry: () => void loadTargets()
+			() => current() === null && !loading() ? component(NoTarget, {
+				get hint() {
+					return noConnectionHint();
+				},
+				onRetry: () => void resolveTarget()
 			}) : loading() && pods().length === 0 ? component(Loading, { label: "正在执行 kubectl get pods…" }) : error() !== null && pods().length === 0 ? component(LoadError, {
 				get message() {
 					return error() ?? "";
@@ -1719,29 +1708,25 @@ function parseResources(kind, stdout) {
 	}).filter((row) => row.title.length > 0);
 }
 function ResourcePanel(props) {
-	const targets = signal([]);
-	const targetId = signal(null);
+	const current = signal(null);
 	const rows = signal([]);
 	const query = signal("");
 	const loading = signal(true);
 	const error = signal(null);
 	const updatedAt = signal("");
 	let seq = 0;
-	function currentTarget() {
-		return targets().find((item) => item.sessionId === targetId()) ?? targets()[0] ?? null;
-	}
 	function visibleRows() {
 		const needle = query().trim().toLowerCase();
 		if (!needle) return rows();
 		return rows().filter((row) => `${row.title} ${row.subtitle} ${row.status}`.toLowerCase().includes(needle));
 	}
 	async function load() {
-		const target = currentTarget();
-		if (!target) return;
+		const server = current();
+		if (!server) return;
 		const mine = ++seq;
 		if (rows().length === 0) loading.set(true);
 		try {
-			const result = await runServerCommand(target, resourceCommand(props.kind), 2e4);
+			const result = await runServerCommand(server, resourceCommand(props.kind), 2e4);
 			if (mine !== seq) return;
 			const failure = commandFailure(result, `${resourceTitle(props.kind)}读取失败`);
 			if (failure !== null) error.set(failure);
@@ -1759,13 +1744,11 @@ function ResourcePanel(props) {
 	}
 	async function init() {
 		try {
-			const list = await listServerTargets();
-			targets.set(list);
-			if (list.length > 0) targetId.set(list[0].sessionId);
+			current.set(await currentServerTarget());
 		} catch (failure) {
 			error.set(errorMessage(failure));
 		}
-		if (targets().length === 0) {
+		if (current() === null) {
 			loading.set(false);
 			return;
 		}
@@ -1801,19 +1784,6 @@ function ResourcePanel(props) {
 						},
 						onPress: () => void load()
 					})];
-				}
-			}),
-			component(TargetBar, {
-				get targets() {
-					return targets();
-				},
-				get currentId() {
-					return currentTarget()?.sessionId ?? null;
-				},
-				onSelect: (id) => {
-					targetId.set(id);
-					rows.set([]);
-					load();
 				}
 			}),
 			component(Row, {
@@ -1870,8 +1840,10 @@ function ResourcePanel(props) {
 				}));
 				return __nsh_hv3;
 			})() : null,
-			() => targets().length === 0 && !loading() ? component(NoTarget, {
-				hint: "打开 SSH 或本地终端后即可读取。",
+			() => current() === null && !loading() ? component(NoTarget, {
+				get hint() {
+					return noConnectionHint();
+				},
 				onRetry: () => void init()
 			}) : loading() && rows().length === 0 ? component(Loading, { get label() {
 				return `正在读取${resourceTitle(props.kind)}…`;

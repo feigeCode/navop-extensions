@@ -3,7 +3,11 @@
 import { expect, open, test } from "nsh/test";
 import { TEST_PARAMS, hostHandlers } from "./lib/test-host";
 import { logCommand, normalizeRecord, parseRecords, recordValidationError, serializeRecords } from "./pages/logs/App";
-import { shellQuote } from "./lib/server";
+import { pickSession, shellQuote } from "./lib/server";
+
+// 面板只会绑定宿主给的当前连接；测试里用一条“已连接 SSH”上下文打开，
+// 存储键因此仍然是 records:default（与 storage 里的样例数据对齐）。
+const PANEL_CONTEXT = { sessionId: "test-1", connectionKind: "Ssh", label: "default" };
 
 const SAMPLE = [
   { id: "log-1", name: "nginx 错误", path: "/var/log/nginx/error.log", lines: "200", filter: "" },
@@ -15,7 +19,7 @@ function openPanel(records = SAMPLE) {
     width: 900,
     height: 560,
     host: {
-      params: { ...TEST_PARAMS, surface: "panel", panel: "server-logs" },
+      params: { ...TEST_PARAMS, surface: "panel", panel: "server-logs", context: PANEL_CONTEXT },
       handlers: hostHandlers({}),
     },
     storage: { "records:default": JSON.stringify(records) },
@@ -125,4 +129,12 @@ test("logCommand 拼出过滤管道并转义单引号", () => {
   expect(logCommand("/tmp/it's.log", "100", "")).toBe("tail -n 100 '/tmp/it'\\''s.log'");
   expect(logCommand("/var/log/syslog", "200; rm -rf /", "")).toBe("tail -n 200 '/var/log/syslog'");
   expect(shellQuote("a'; rm -rf /; '")).toBe("'a'\\''; rm -rf /; '\\'''");
+});
+
+test("面板只绑定宿主给的当前连接，本地终端排在前面也不会被选走", () => {
+  const local = { sessionId: "local-1", title: "本地终端", kind: "Local", connected: true, rows: 24, cols: 80 };
+  const prod = { sessionId: "ssh-7-b", connectionId: 7, title: "prod", host: "10.0.0.7", kind: "Ssh", connected: true, rows: 24, cols: 80 };
+  expect(pickSession([local, prod], { sessionId: "ssh-7-b" })?.sessionId).toBe("ssh-7-b");
+  expect(pickSession([local, prod], { sessionId: "stale", connectionId: 7 })?.sessionId).toBe("ssh-7-b");
+  expect(pickSession([local, prod], null)).toBe(null);
 });

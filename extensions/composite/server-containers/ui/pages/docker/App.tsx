@@ -21,13 +21,14 @@ import { c, t } from "../../lib/theme";
 import { errorMessage } from "../../lib/format";
 import {
   commandFailure,
-  listServerTargets,
+  currentServerTarget,
+  noConnectionHint,
   nowClock,
   runServerCommand,
   shellQuote,
   type ServerTarget,
 } from "../../lib/server";
-import { NoTarget, PanelBody, PanelFooter, TargetBar } from "../../lib/panel";
+import { NoTarget, PanelBody, PanelFooter } from "../../lib/panel";
 
 export type DockerContainer = {
   id: string;
@@ -87,8 +88,8 @@ export function dockerLogsCommand(id: string): string {
 }
 
 export default function DockerPanel() {
-  const targets = signal<ServerTarget[]>([]);
-  const targetId = signal<string | null>(null);
+  // 面板只跟随打开它的终端：这里存的就是宿主给的当前连接，没有切换入口。
+  const current = signal<ServerTarget | null>(null);
   const rows = signal<DockerContainer[]>([]);
   const showAll = signal("all");
   const query = signal("");
@@ -104,10 +105,6 @@ export default function DockerPanel() {
   const actionBusy = signal(false);
   let seq = 0;
 
-  function currentTarget(): ServerTarget | null {
-    return targets().find((item) => item.sessionId === targetId()) ?? targets()[0] ?? null;
-  }
-
   function visibleRows(): DockerContainer[] {
     const needle = query().trim().toLowerCase();
     if (needle.length === 0) return rows();
@@ -117,14 +114,14 @@ export default function DockerPanel() {
   }
 
   async function load(force = false) {
-    const target = currentTarget();
-    if (!target) return;
+    const server = current();
+    if (!server) return;
     if (busy() && !force) return;
     const mine = ++seq;
     busy.set(true);
     if (rows().length === 0) loading.set(true);
     try {
-      const result = await runServerCommand(target, dockerListCommand(showAll() === "all"));
+      const result = await runServerCommand(server, dockerListCommand(showAll() === "all"));
       if (mine !== seq) return;
       const failure = commandFailure(result, "docker ps 失败");
       if (failure !== null) {
@@ -145,13 +142,12 @@ export default function DockerPanel() {
     }
   }
 
-  async function loadTargets() {
+  async function resolveTarget() {
     loading.set(true);
     try {
-      const list = await listServerTargets();
-      targets.set(list);
-      if (list.length > 0 && targetId() === null) targetId.set(list[0].sessionId);
-      if (list.length === 0) {
+      const resolved = await currentServerTarget();
+      current.set(resolved);
+      if (!resolved) {
         loading.set(false);
         return;
       }
@@ -163,13 +159,13 @@ export default function DockerPanel() {
   }
 
   async function openLogs(row: DockerContainer) {
-    const target = currentTarget();
-    if (!target) return;
+    const server = current();
+    if (!server) return;
     selectedId.set(row.id);
     logs.set("");
     logsLoading.set(true);
     try {
-      const result = await runServerCommand(target, dockerLogsCommand(row.id));
+      const result = await runServerCommand(server, dockerLogsCommand(row.id));
       logs.set(result.stdout || result.stderr || "（这个容器还没有日志输出）");
     } catch (failure) {
       logs.set(errorMessage(failure));
@@ -180,11 +176,11 @@ export default function DockerPanel() {
 
   async function runAction() {
     const pending = pendingAction();
-    const target = currentTarget();
-    if (!pending || !target) return;
+    const server = current();
+    if (!pending || !server) return;
     actionBusy.set(true);
     try {
-      const result = await runServerCommand(target, dockerActionCommand(pending.action, pending.id));
+      const result = await runServerCommand(server, dockerActionCommand(pending.action, pending.id));
       const failure = commandFailure(result, `docker ${pending.action} 失败`);
       if (failure !== null) {
         error.set(failure);
@@ -206,7 +202,7 @@ export default function DockerPanel() {
     cleanup(() => clearInterval(timer));
   });
 
-  void loadTargets();
+  void resolveTarget();
 
   return (
     <PanelBody>
@@ -221,7 +217,7 @@ export default function DockerPanel() {
         }}
       >
         <Text style={{ ...t.h2, flex: 1 }}>
-          {`服务器容器${currentTarget() ? ` · ${currentTarget()?.label}` : ""}`}
+          {`服务器容器${current() ? ` · ${current()?.label}` : ""}`}
         </Text>
         <Button
           label={autoRefresh() ? "停止刷新" : "自动刷新"}
@@ -231,18 +227,6 @@ export default function DockerPanel() {
         />
         <IconButton glyph="⟳" label="刷新容器" onPress={() => void load(true)} disabled={busy()} />
       </Row>
-
-      <TargetBar
-        targets={targets()}
-        currentId={currentTarget()?.sessionId ?? null}
-        onSelect={(id) => {
-          targetId.set(id);
-          rows.set([]);
-          logs.set("");
-          selectedId.set(null);
-          void load(true);
-        }}
-      />
 
       <Row gap={8} style={{ paddingHorizontal: 12, paddingVertical: 8, flexShrink: 0 }}>
         <Segmented
@@ -288,7 +272,7 @@ export default function DockerPanel() {
       {pendingAction() !== null ? (
         <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
           <ConfirmBar
-            message={`确认在 ${currentTarget()?.label ?? "当前服务器"} 上 ${pendingAction()?.action} 容器 ${pendingAction()?.name}？`}
+            message={`确认在 ${current()?.label ?? "当前服务器"} 上 ${pendingAction()?.action} 容器 ${pendingAction()?.name}？`}
             confirmLabel={pendingAction()?.action ?? ""}
             busy={actionBusy()}
             onConfirm={() => void runAction()}
@@ -303,11 +287,8 @@ export default function DockerPanel() {
         </View>
       ) : null}
 
-      {targets().length === 0 && !loading() ? (
-        <NoTarget
-          hint="打开一个 SSH 或本地终端后，这里会直接列出那台机器上的 Docker 容器。"
-          onRetry={() => void loadTargets()}
-        />
+      {current() === null && !loading() ? (
+        <NoTarget hint={noConnectionHint()} onRetry={() => void resolveTarget()} />
       ) : loading() && rows().length === 0 ? (
         <Loading label="正在执行 docker ps…" />
       ) : error() !== null && rows().length === 0 ? (

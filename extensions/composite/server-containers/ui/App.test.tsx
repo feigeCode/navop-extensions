@@ -2,7 +2,7 @@
 // 覆盖外壳与路由，命令拼装 / 输出解析用纯函数用例覆盖。
 import { expect, open, test } from "nsh/test";
 import { TEST_PARAMS, hostHandlers } from "./lib/test-host";
-import { commandFailure } from "./lib/server";
+import { commandFailure, pickSession, toTarget } from "./lib/server";
 import {
   containerStateTone,
   dockerActionCommand,
@@ -138,4 +138,38 @@ test("kubectl JSON 被解析成 Pod 行（ready / 重启 / 年龄）", () => {
   expect(podPhaseTone(pods[0].phase)).toBe("ok");
   expect(podPhaseTone("Pending")).toBe("warn");
   expect(formatAge("2026-01-01T00:00:00Z", Date.parse("2026-01-02T01:00:00Z"))).toBe("1d");
+});
+
+test("面板只绑定宿主给的当前连接，排在前面的本地终端不会抢占", () => {
+  const local = { sessionId: "local-1", title: "本地终端", kind: "Local", connected: true, rows: 24, cols: 80 };
+  const prod = {
+    sessionId: "ssh-7-b",
+    connectionId: 7,
+    title: "prod",
+    host: "10.0.0.7",
+    kind: "Ssh",
+    connected: true,
+    rows: 24,
+    cols: 80,
+  };
+  const offline = { sessionId: "ssh-8", connectionId: 8, title: "staging", kind: "Ssh", connected: false, rows: 24, cols: 80 };
+  const sessions = [local, prod, offline];
+
+  // 宿主给的是那台 SSH 终端：即便本地终端排在第一个，也只会用它。
+  expect(pickSession(sessions, { sessionId: "ssh-7-b" })?.sessionId).toBe("ssh-7-b");
+  // SSH 重连换了会话 id 时按连接 id 找回同一台机器。
+  expect(pickSession(sessions, { sessionId: "stale", connectionId: 7 })?.sessionId).toBe("ssh-7-b");
+  // 没连上的会话不算当前连接。
+  expect(pickSession(sessions, { connectionId: 8 })).toBe(null);
+  // tab 入口没有“当前连接”。
+  expect(pickSession(sessions, null)).toBe(null);
+  expect(toTarget(prod)).toEqual({ sessionId: "ssh-7-b", label: "10.0.0.7", ssh: true });
+  expect(toTarget(local).ssh).toBe(false);
+});
+
+test("面板没有当前连接时只给提示，没有连接切换入口", async () => {
+  const app = await openApp({ ...TEST_PARAMS, surface: "panel", panel: "containers", context: null });
+  await app.waitFor("text:当前连接不可用");
+  expect(app.shows("label:重试")).toBe(true);
+  app.dispose();
 });

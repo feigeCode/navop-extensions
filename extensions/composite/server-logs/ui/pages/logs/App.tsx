@@ -12,7 +12,8 @@ import { c, r, t } from "../../lib/theme";
 import { errorMessage } from "../../lib/format";
 import {
   commandFailure,
-  listServerTargets,
+  currentServerTarget,
+  noConnectionHint,
   nowClock,
   runServerCommand,
   shellQuote,
@@ -136,8 +137,8 @@ function Field(props: {
 }
 
 export default function ServerLogs() {
-  const targets = signal<ServerTarget[]>([]);
-  const targetId = signal<string | null>(null);
+  // 面板只跟随打开它的那台终端：这里存的就是宿主给的当前连接，没有切换入口。
+  const current = signal<ServerTarget | null>(null);
   const records = signal<LogRecord[]>([]);
   const selectedId = signal<string | null>(null);
   const editing = signal<string | "new" | null>(null);
@@ -160,12 +161,8 @@ export default function ServerLogs() {
   const updatedAt = signal("");
   let seq = 0;
 
-  function currentTarget(): ServerTarget | null {
-    return targets().find((item) => item.sessionId === targetId()) ?? targets()[0] ?? null;
-  }
-
   function storageKey(): string {
-    return STORAGE_PREFIX + (currentTarget()?.label ?? "default");
+    return STORAGE_PREFIX + (current()?.label ?? "default");
   }
 
   function selected(): LogRecord | null {
@@ -187,15 +184,15 @@ export default function ServerLogs() {
   }
 
   async function load(force = false) {
-    const target = currentTarget();
+    const server = current();
     const record = selected();
-    if (!target || !record) return;
+    if (!server || !record) return;
     if (busy() && !force) return;
     const mine = ++seq;
     busy.set(true);
     try {
       const result = await runServerCommand(
-        target,
+        server,
         logCommand(record.path, record.lines, record.filter),
       );
       if (mine !== seq) return;
@@ -221,11 +218,13 @@ export default function ServerLogs() {
   async function init() {
     loading.set(true);
     try {
-      const list = await listServerTargets();
-      targets.set(list);
-      if (list.length > 0 && targetId() === null) targetId.set(list[0].sessionId);
+      current.set(await currentServerTarget());
     } catch (failure) {
       error.set(errorMessage(failure));
+    }
+    if (current() === null) {
+      loading.set(false);
+      return;
     }
     try {
       await loadRecords();
@@ -234,14 +233,6 @@ export default function ServerLogs() {
     } finally {
       loading.set(false);
     }
-  }
-
-  async function selectTarget(id: string) {
-    if (targetId() === id) return;
-    targetId.set(id);
-    seq += 1;
-    busy.set(false);
-    await loadRecords();
   }
 
   function selectRecord(id: string) {
@@ -348,7 +339,7 @@ export default function ServerLogs() {
         }}
       >
         <Text style={{ ...t.h2, flexShrink: 0 }}>服务器日志</Text>
-        <Text style={{ ...t.meta, flex: 1, minWidth: 0 }}>{currentTarget()?.label ?? "未连接"}</Text>
+        <Text style={{ ...t.meta, flex: 1, minWidth: 0 }}>{current()?.label ?? "未连接"}</Text>
         <Button
           label={follow() ? "停止跟随" : "跟随"}
           small
@@ -358,174 +349,167 @@ export default function ServerLogs() {
         <IconButton glyph="⟳" label="刷新日志" onPress={() => void load(true)} disabled={busy()} />
       </Row>
 
-      {targets().length > 1 ? (
-        <Scroll horizontal style={{ flexShrink: 0, maxHeight: 38 }}>
-          <Row gap={6} style={{ paddingHorizontal: 12, paddingVertical: 5 }}>
-            {targets().map((item) => (
-              <Button
-                label={item.label}
-                small
-                tone={item.sessionId === currentTarget()?.sessionId ? "primary" : "ghost"}
-                onPress={() => void selectTarget(item.sessionId)}
-              />
-            ))}
-          </Row>
-        </Scroll>
-      ) : null}
-
-      <Row align="stretch" style={{ flex: 1, minHeight: 0, minWidth: 0, gap: 0 }}>
-        <View
-          style={{
-            width: 230,
-            flexShrink: 0,
-            minHeight: 0,
-            borderRightWidth: 1,
-            borderRightColor: c.line(),
-            flexDirection: "column",
-          }}
-        >
-          <Row style={{ height: 38, paddingHorizontal: 8, justifyContent: "space-between", flexShrink: 0 }}>
-            <Text style={t.label}>日志文件</Text>
-            <IconButton glyph="+" label="新建记录" onPress={() => openEditor("new")} />
-          </Row>
-          <Scroll style={{ flex: 1, minHeight: 0 }}>
-            <View style={{ paddingHorizontal: 6, paddingBottom: 6, flexDirection: "column", gap: 3 }}>
-              {records().map((record) => (
-                <View
-                  role="button"
-                  accessibilityLabel={record.name}
-                  onPress={() => selectRecord(record.id)}
-                  style={{
-                    paddingHorizontal: 8,
-                    paddingVertical: 7,
-                    borderRadius: r.control,
-                    backgroundColor: record.id === selectedId() ? c.hover() : "transparent",
-                    flexDirection: "column",
-                    gap: 2,
-                  }}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: "500", color: c.text() }}>{record.name}</Text>
-                  <Text style={{ ...t.mono, fontSize: 10, color: c.muted() }}>{record.path}</Text>
-                </View>
-              ))}
-              {records().length === 0 && !loading() ? (
-                <Text style={{ ...t.meta, padding: 8 }}>还没有记录，点右上角 + 新建。</Text>
-              ) : null}
-            </View>
-          </Scroll>
-        </View>
-
-        <View style={{ flex: 1, minWidth: 0, minHeight: 0, flexDirection: "column" }}>
-          {selected() !== null && editing() === null ? (
-            <Row gap={6} style={{ paddingHorizontal: 10, paddingVertical: 7, flexShrink: 0 }}>
-              <Text style={{ ...t.meta, flex: 1, minWidth: 0 }}>
-                {`${selected()?.path} · ${selected()?.lines} 行${selected()?.filter ? ` · 过滤 ${selected()?.filter}` : ""}`}
-              </Text>
-              <Button label="编辑" small onPress={() => openEditor("edit")} />
-              <Button label="删除" small tone="danger" onPress={() => void removeSelected()} />
+      {current() === null && !loading() ? (
+        <Empty
+          title="当前连接不可用"
+          hint={noConnectionHint()}
+          action={<Button label="重试" small tone="primary" onPress={() => void init()} />}
+        />
+      ) : (
+        <Row align="stretch" style={{ flex: 1, minHeight: 0, minWidth: 0, gap: 0 }}>
+          <View
+            style={{
+              width: 230,
+              flexShrink: 0,
+              minHeight: 0,
+              borderRightWidth: 1,
+              borderRightColor: c.line(),
+              flexDirection: "column",
+            }}
+          >
+            <Row style={{ height: 38, paddingHorizontal: 8, justifyContent: "space-between", flexShrink: 0 }}>
+              <Text style={t.label}>日志文件</Text>
+              <IconButton glyph="+" label="新建记录" onPress={() => openEditor("new")} />
             </Row>
-          ) : null}
+            <Scroll style={{ flex: 1, minHeight: 0 }}>
+              <View style={{ paddingHorizontal: 6, paddingBottom: 6, flexDirection: "column", gap: 3 }}>
+                {records().map((record) => (
+                  <View
+                    role="button"
+                    accessibilityLabel={record.name}
+                    onPress={() => selectRecord(record.id)}
+                    style={{
+                      paddingHorizontal: 8,
+                      paddingVertical: 7,
+                      borderRadius: r.control,
+                      backgroundColor: record.id === selectedId() ? c.hover() : "transparent",
+                      flexDirection: "column",
+                      gap: 2,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "500", color: c.text() }}>{record.name}</Text>
+                    <Text style={{ ...t.mono, fontSize: 10, color: c.muted() }}>{record.path}</Text>
+                  </View>
+                ))}
+                {records().length === 0 && !loading() ? (
+                  <Text style={{ ...t.meta, padding: 8 }}>还没有记录，点右上角 + 新建。</Text>
+                ) : null}
+              </View>
+            </Scroll>
+          </View>
 
-          {editing() !== null ? (
-            <View
-              style={{
-                margin: 10,
-                padding: 10,
-                borderWidth: 1,
-                borderColor: c.line(),
-                borderRadius: r.card,
-                flexDirection: "column",
-                gap: 7,
-                flexShrink: 0,
-              }}
-            >
-              <Text style={t.label}>{editing() === "new" ? "新建日志记录" : "编辑日志记录"}</Text>
-              <Field value={formName()} placeholder="名称（如 nginx 错误日志）" label="日志记录名称" onChange={formName.set} />
-              <Field value={formPath()} placeholder="绝对路径（如 /var/log/nginx/error.log）" label="日志文件路径" onChange={formPath.set} />
-              <Field value={formLines()} placeholder="读取行数（默认 200）" label="日志读取行数" onChange={formLines.set} />
-              <Field value={formFilter()} placeholder="远端过滤关键字（可空）" label="日志过滤关键字" onChange={formFilter.set} />
-              {formError() !== null ? <Notice message={formError() ?? ""} tone="danger" /> : null}
-              <Row gap={8}>
-                <Button label="保存记录" small tone="primary" onPress={() => void saveRecord()} />
-                <Button label="取消" small onPress={() => editing.set(null)} />
+          <View style={{ flex: 1, minWidth: 0, minHeight: 0, flexDirection: "column" }}>
+            {selected() !== null && editing() === null ? (
+              <Row gap={6} style={{ paddingHorizontal: 10, paddingVertical: 7, flexShrink: 0 }}>
+                <Text style={{ ...t.meta, flex: 1, minWidth: 0 }}>
+                  {`${selected()?.path} · ${selected()?.lines} 行${selected()?.filter ? ` · 过滤 ${selected()?.filter}` : ""}`}
+                </Text>
+                <Button label="编辑" small onPress={() => openEditor("edit")} />
+                <Button label="删除" small tone="danger" onPress={() => void removeSelected()} />
               </Row>
-            </View>
-          ) : null}
+            ) : null}
 
-          {records().length > 0 ? (
-            <View style={{ marginHorizontal: 10, marginBottom: 6, flexShrink: 0, gap: 5 }}>
-              <Row gap={5}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Field value={query()} placeholder="搜索日志（支持正则）" label="搜索日志输出" onChange={query.set} />
-                </View>
-                <Button label="Aa" small tone={caseSensitive() ? "primary" : "ghost"} onPress={() => caseSensitive.set(!caseSensitive())} />
-                <Button label="W" small tone={wholeWord() && !regex() ? "primary" : "ghost"} disabled={regex()} onPress={() => wholeWord.set(!wholeWord())} />
-                <Button label=".*" small tone={regex() ? "primary" : "ghost"} onPress={() => regex.set(!regex())} />
-                <IconButton glyph="↑" label="上一个匹配" disabled={!query() || searchResult().count === 0} onPress={() => editor?.run("findPrevious")} />
-                <IconButton glyph="↓" label="下一个匹配" disabled={!query() || searchResult().count === 0} onPress={() => editor?.run("findNext")} />
-                <Text style={t.meta}>{searchSummary()}</Text>
-              </Row>
-            </View>
-          ) : null}
+            {editing() !== null ? (
+              <View
+                style={{
+                  margin: 10,
+                  padding: 10,
+                  borderWidth: 1,
+                  borderColor: c.line(),
+                  borderRadius: r.card,
+                  flexDirection: "column",
+                  gap: 7,
+                  flexShrink: 0,
+                }}
+              >
+                <Text style={t.label}>{editing() === "new" ? "新建日志记录" : "编辑日志记录"}</Text>
+                <Field value={formName()} placeholder="名称（如 nginx 错误日志）" label="日志记录名称" onChange={formName.set} />
+                <Field value={formPath()} placeholder="绝对路径（如 /var/log/nginx/error.log）" label="日志文件路径" onChange={formPath.set} />
+                <Field value={formLines()} placeholder="读取行数（默认 200）" label="日志读取行数" onChange={formLines.set} />
+                <Field value={formFilter()} placeholder="远端过滤关键字（可空）" label="日志过滤关键字" onChange={formFilter.set} />
+                {formError() !== null ? <Notice message={formError() ?? ""} tone="danger" /> : null}
+                <Row gap={8}>
+                  <Button label="保存记录" small tone="primary" onPress={() => void saveRecord()} />
+                  <Button label="取消" small onPress={() => editing.set(null)} />
+                </Row>
+              </View>
+            ) : null}
 
-          {error() !== null ? (
-            <View style={{ paddingHorizontal: 10, paddingBottom: 6 }}>
-              <Notice message={error() ?? ""} tone="danger" />
-            </View>
-          ) : null}
+            {records().length > 0 ? (
+              <View style={{ marginHorizontal: 10, marginBottom: 6, flexShrink: 0, gap: 5 }}>
+                <Row gap={5}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Field value={query()} placeholder="搜索日志（支持正则）" label="搜索日志输出" onChange={query.set} />
+                  </View>
+                  <Button label="Aa" small tone={caseSensitive() ? "primary" : "ghost"} onPress={() => caseSensitive.set(!caseSensitive())} />
+                  <Button label="W" small tone={wholeWord() && !regex() ? "primary" : "ghost"} disabled={regex()} onPress={() => wholeWord.set(!wholeWord())} />
+                  <Button label=".*" small tone={regex() ? "primary" : "ghost"} onPress={() => regex.set(!regex())} />
+                  <IconButton glyph="↑" label="上一个匹配" disabled={!query() || searchResult().count === 0} onPress={() => editor?.run("findPrevious")} />
+                  <IconButton glyph="↓" label="下一个匹配" disabled={!query() || searchResult().count === 0} onPress={() => editor?.run("findNext")} />
+                  <Text style={t.meta}>{searchSummary()}</Text>
+                </Row>
+              </View>
+            ) : null}
 
-          {records().length === 0 && !loading() ? (
-            <Empty
-              title="为这台服务器添加日志文件"
-              hint="记录按服务器分别保存。名称用于识别，路径必须是服务器上的绝对路径。"
-              action={<Button label="新建一条记录" small tone="primary" onPress={() => openEditor("new")} />}
-            />
-          ) : selected() === null ? (
-            <Empty title="选择左侧的日志文件" />
-          ) : loading() && content() === "" ? (
-            <Loading label="正在读取日志…" />
-          ) : (
-            <View style={{ flex: 1, minHeight: 0 }}>
-            <Editor
-              style={{ flex: 1, minHeight: 0 }}
-              ref={(ref) => (editor = ref)}
-              value={shownText()}
-              readOnly
-              lineNumbers
-              softWrap={false}
-              folding={false}
-              activeLine={false}
-              completion={false}
-              highlighting={false}
-              fontSize={11}
-              lineHeight={18}
-              scrollBeyondLastLine={false}
-              placeholder="（当前日志为空）"
-              accessibilityLabel="服务器日志正文编辑器"
-              search={{
-                query: query(),
-                caseSensitive: caseSensitive(),
-                wholeWord: wholeWord(),
-                regex: regex(),
-              }}
-              onSearchChange={({ result }) => searchResult.set(result)}
-              onFindWithSelection={({ query: value }) => query.set(value)}
-              styles={{
-                content: { backgroundColor: c.bg(), padding: 6 },
-                line: { color: c.text() },
-                gutter: { backgroundColor: c.bg(), paddingRight: 6 },
-                lineNumber: { color: c.muted(), fontSize: 10 },
-              }}
-            />
-            </View>
-          )}
+            {error() !== null ? (
+              <View style={{ paddingHorizontal: 10, paddingBottom: 6 }}>
+                <Notice message={error() ?? ""} tone="danger" />
+              </View>
+            ) : null}
 
-          <Row style={{ paddingHorizontal: 10, paddingVertical: 5, flexShrink: 0, justifyContent: "space-between" }}>
-            <Text style={t.meta}>{`${shownLines().length} 行`}</Text>
-            <Text style={t.meta}>{updatedAt() ? `更新于 ${updatedAt()}` : ""}</Text>
-          </Row>
-        </View>
-      </Row>
+            {records().length === 0 && !loading() ? (
+              <Empty
+                title="为这台服务器添加日志文件"
+                hint="记录按服务器分别保存。名称用于识别，路径必须是服务器上的绝对路径。"
+                action={<Button label="新建一条记录" small tone="primary" onPress={() => openEditor("new")} />}
+              />
+            ) : selected() === null ? (
+              <Empty title="选择左侧的日志文件" />
+            ) : loading() && content() === "" ? (
+              <Loading label="正在读取日志…" />
+            ) : (
+              <View style={{ flex: 1, minHeight: 0 }}>
+              <Editor
+                style={{ flex: 1, minHeight: 0 }}
+                ref={(ref) => (editor = ref)}
+                value={shownText()}
+                readOnly
+                lineNumbers
+                softWrap={false}
+                folding={false}
+                activeLine={false}
+                completion={false}
+                highlighting={false}
+                fontSize={11}
+                lineHeight={18}
+                scrollBeyondLastLine={false}
+                placeholder="（当前日志为空）"
+                accessibilityLabel="服务器日志正文编辑器"
+                search={{
+                  query: query(),
+                  caseSensitive: caseSensitive(),
+                  wholeWord: wholeWord(),
+                  regex: regex(),
+                }}
+                onSearchChange={({ result }) => searchResult.set(result)}
+                onFindWithSelection={({ query: value }) => query.set(value)}
+                styles={{
+                  content: { backgroundColor: c.bg(), padding: 6 },
+                  line: { color: c.text() },
+                  gutter: { backgroundColor: c.bg(), paddingRight: 6 },
+                  lineNumber: { color: c.muted(), fontSize: 10 },
+                }}
+              />
+              </View>
+            )}
+
+            <Row style={{ paddingHorizontal: 10, paddingVertical: 5, flexShrink: 0, justifyContent: "space-between" }}>
+              <Text style={t.meta}>{`${shownLines().length} 行`}</Text>
+              <Text style={t.meta}>{updatedAt() ? `更新于 ${updatedAt()}` : ""}</Text>
+            </Row>
+          </View>
+        </Row>
+      )}
     </View>
   );
 }

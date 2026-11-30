@@ -1,10 +1,15 @@
-// 「当前服务器」的抽象：面板不自己管连接，而是复用宿主里已连接的终端会话。
+// 「当前连接」的抽象：面板归属于打开它的那台终端，不提供连接切换。
+//
+// 宿主打开终端侧栏面板时把当前连接写进 `host.params.context`
+// （sessionId / connectionId / connectionKind / label），面板只服务这一台；
+// 用户要换服务器，换的是终端本身（连接下一台机器），面板跟着走。
 //
 // SSH 会话走 `sshExec`（独立调用，stdout/stderr 分开，不污染用户终端）；
 // 本地终端走 `exec`（经过用户 shell，输出里可能带命令回显）。
 import {
   execInTerminal,
   listTerminals,
+  params,
   sshExec,
   type TerminalSession,
 } from "./navop";
@@ -22,7 +27,29 @@ export type CommandResult = {
   status?: string;
 };
 
+/** 宿主注入的面板上下文：面板所挂终端的当前连接。 */
+export type PanelConnection = {
+  sessionId?: string | null;
+  connectionId?: number | string | null;
+  connectionKind?: string | null;
+  label?: string | null;
+};
+
 export const COMMAND_TIMEOUT_MS = 15_000;
+
+/** 面板上下文；只有从终端侧栏打开的面板才有（tab 入口没有“当前连接”）。 */
+export function panelConnection(): PanelConnection | null {
+  if (params.surface !== "panel") return null;
+  const context = params.context as PanelConnection | null | undefined;
+  return context ?? null;
+}
+
+/** 拿不到当前连接时的说明。 */
+export function noConnectionHint(): string {
+  return params.surface === "panel"
+    ? "当前终端还没有连上，连上后点重试即可。"
+    : "请从服务器终端的侧栏打开这个面板。";
+}
 
 export function toTarget(session: TerminalSession): ServerTarget {
   return {
@@ -32,10 +59,68 @@ export function toTarget(session: TerminalSession): ServerTarget {
   };
 }
 
-/** 已连接的会话就是可选的服务器；缺省取第一个。 */
-export async function listServerTargets(): Promise<ServerTarget[]> {
-  const sessions = await listTerminals();
-  return sessions.filter((session) => session.connected).map(toTarget);
+/**
+ * 在会话列表里定位面板所属的那台终端。
+ *
+ * 会话 id 会随 SSH 重连变化（每次注册都是新 id），所以先按 sessionId 精确匹配，
+ * 再用 connectionId 找回重连后的同一台机器；本地终端只有 sessionId。
+ * 纯函数：宿主数据面不可达时也能单测这条绑定规则。
+ */
+export function pickSession(
+  sessions: TerminalSession[],
+  connection: PanelConnection | null,
+): TerminalSession | null {
+  if (!connection) return null;
+  const live = sessions.filter((session) => session.connected);
+  if (connection.sessionId) {
+    const exact = live.find((session) => session.sessionId === connection.sessionId);
+    if (exact) return exact;
+  }
+  if (connection.connectionId !== null && connection.connectionId !== undefined) {
+    return (
+      live.find(
+        (session) =>
+          session.connectionId !== undefined &&
+          String(session.connectionId) === String(connection.connectionId),
+      ) ?? null
+    );
+  }
+  return null;
+}
+
+/**
+ * 只用宿主给的连接事实拼出目标：会话列表暂时查不到时的兜底。
+ *
+ * 面板自己就是“那台终端上的面板”，宿主已经把 sessionId/kind/label 写进上下文，
+ * 数据面短暂不可用不该让整个面板变成不可用。
+ */
+export function targetFromContext(connection: PanelConnection): ServerTarget | null {
+  if (!connection.sessionId) return null;
+  const ssh = connection.connectionKind !== "Local";
+  return {
+    sessionId: connection.sessionId,
+    label: connection.label ?? (ssh ? "当前服务器" : "本地终端"),
+    ssh,
+  };
+}
+
+/** 老宿主 / tab 入口拿不到上下文时的退路：第一个已连接的会话。 */
+function firstConnected(sessions: TerminalSession[]): TerminalSession | null {
+  return sessions.find((session) => session.connected) ?? null;
+}
+
+/** 面板绑定的当前连接：宿主打开面板时所在的那台终端。 */
+export async function currentServerTarget(): Promise<ServerTarget | null> {
+  const connection = panelConnection();
+  let sessions: TerminalSession[];
+  try {
+    sessions = await listTerminals();
+  } catch {
+    // 数据面不可达（宿主未挂载 terminal UI set）时只能用上下文兜底。
+    return connection ? targetFromContext(connection) : null;
+  }
+  const session = connection ? pickSession(sessions, connection) : firstConnected(sessions);
+  return session ? toTarget(session) : null;
 }
 
 /** 单引号包裹 + 内部转义：路径/关键字不会被 shell 当成命令注入。 */

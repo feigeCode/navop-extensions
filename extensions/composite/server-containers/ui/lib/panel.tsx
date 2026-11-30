@@ -1,35 +1,12 @@
-// 面板共用的目标选择与状态区：多个已连接会话时给一排切换按钮。
-import { Scroll, Text, View } from "nsh";
+// 面板共用的状态区：面板只服务打开它的那台终端，没有连接切换。
+import { Text, View } from "nsh";
 import { Button, Empty, Row } from "./ui";
 import { c, t } from "./theme";
-import type { ServerTarget } from "./server";
-
-export function TargetBar(props: {
-  targets: ServerTarget[];
-  currentId: string | null;
-  onSelect: (id: string) => void;
-}) {
-  if (props.targets.length <= 1) return null;
-  return (
-    <Scroll horizontal style={{ flexShrink: 0, maxHeight: 40 }}>
-      <Row gap={6} style={{ paddingHorizontal: 12, paddingVertical: 6 }}>
-        {props.targets.map((item) => (
-          <Button
-            label={item.label}
-            small
-            tone={item.sessionId === props.currentId ? "primary" : "ghost"}
-            onPress={() => props.onSelect(item.sessionId)}
-          />
-        ))}
-      </Row>
-    </Scroll>
-  );
-}
 
 export function NoTarget(props: { onRetry: () => void; hint: string }) {
   return (
     <Empty
-      title="没有已连接的终端会话"
+      title="当前连接不可用"
       hint={props.hint}
       action={<Button label="重试" small onPress={props.onRetry} />}
     />

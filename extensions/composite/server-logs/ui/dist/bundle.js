@@ -1,9 +1,9 @@
 import { append, bindProp, component, element, insert, prop, setup, text } from "nsh:rt";
-import { Storage, cleanup, effect, mount, nativeModule, signal, token } from "nsh";
+import { Storage, cleanup, effect, host, mount, nativeModule, signal, token } from "nsh";
 import { Editor } from "nsh/base";
 
 //#region \0nsh-app
-setup(null, null, null, null, "{\"id\":\"com.navop.server-logs\",\"name\":\"服务器日志\",\"version\":\"0.4.3\",\"build\":9,\"development\":true}");
+setup(null, null, null, null, "{\"id\":\"com.navop.server-logs\",\"name\":\"服务器日志\",\"version\":\"0.4.4\",\"build\":10,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/theme.ts
@@ -283,13 +283,13 @@ function IconButton(props) {
 /** 一行提示（操作结果/错误），`tone` 决定颜色。 */
 function Notice(props) {
 	return (() => {
-		const __nsh_hv71 = element("text");
-		bindProp(__nsh_hv71, "style", () => ({
+		const __nsh_hv72 = element("text");
+		bindProp(__nsh_hv72, "style", () => ({
 			fontSize: 11.5,
 			color: props.tone === void 0 ? c.muted() : toneColor(pick(props.tone))
 		}));
-		insert(__nsh_hv71, () => props.message);
-		return __nsh_hv71;
+		insert(__nsh_hv72, () => props.message);
+		return __nsh_hv72;
 	})();
 }
 
@@ -304,6 +304,18 @@ function errorMessage(error) {
 	}
 	return String(error);
 }
+
+//#endregion
+//#region ../../../../packages/extension-kit/src/navop.ts
+/** 启动事实：模块顶层读一次即可。 */
+const params = host.params;
+/** 当前页面的 view 身份。 */
+const extension = params.extension ?? {
+	id: "",
+	title: ""
+};
+/** 可用的 runtime alias。 */
+const backends = params.backends ?? [];
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/native.ts
@@ -351,6 +363,15 @@ async function sshExec(options) {
 //#endregion
 //#region lib/server.ts
 const COMMAND_TIMEOUT_MS = 15e3;
+/** 面板上下文；只有从终端侧栏打开的面板才有（tab 入口没有“当前连接”）。 */
+function panelConnection() {
+	if (params.surface !== "panel") return null;
+	return params.context ?? null;
+}
+/** 拿不到当前连接时的说明。 */
+function noConnectionHint() {
+	return params.surface === "panel" ? "当前终端还没有连上，连上后点重试即可。" : "请从服务器终端的侧栏打开这个面板。";
+}
 function toTarget(session) {
 	return {
 		sessionId: session.sessionId,
@@ -358,9 +379,53 @@ function toTarget(session) {
 		ssh: session.kind === "Ssh"
 	};
 }
-/** 已连接的会话就是可选的服务器；缺省取第一个。 */
-async function listServerTargets() {
-	return (await listTerminals()).filter((session) => session.connected).map(toTarget);
+/**
+* 在会话列表里定位面板所属的那台终端。
+*
+* 会话 id 会随 SSH 重连变化（每次注册都是新 id），所以先按 sessionId 精确匹配，
+* 再用 connectionId 找回重连后的同一台机器；本地终端只有 sessionId。
+* 纯函数：宿主数据面不可达时也能单测这条绑定规则。
+*/
+function pickSession(sessions, connection) {
+	if (!connection) return null;
+	const live = sessions.filter((session) => session.connected);
+	if (connection.sessionId) {
+		const exact = live.find((session) => session.sessionId === connection.sessionId);
+		if (exact) return exact;
+	}
+	if (connection.connectionId !== null && connection.connectionId !== void 0) return live.find((session) => session.connectionId !== void 0 && String(session.connectionId) === String(connection.connectionId)) ?? null;
+	return null;
+}
+/**
+* 只用宿主给的连接事实拼出目标：会话列表暂时查不到时的兜底。
+*
+* 面板自己就是“那台终端上的面板”，宿主已经把 sessionId/kind/label 写进上下文，
+* 数据面短暂不可用不该让整个面板变成不可用。
+*/
+function targetFromContext(connection) {
+	if (!connection.sessionId) return null;
+	const ssh = connection.connectionKind !== "Local";
+	return {
+		sessionId: connection.sessionId,
+		label: connection.label ?? (ssh ? "当前服务器" : "本地终端"),
+		ssh
+	};
+}
+/** 老宿主 / tab 入口拿不到上下文时的退路：第一个已连接的会话。 */
+function firstConnected(sessions) {
+	return sessions.find((session) => session.connected) ?? null;
+}
+/** 面板绑定的当前连接：宿主打开面板时所在的那台终端。 */
+async function currentServerTarget() {
+	const connection = panelConnection();
+	let sessions;
+	try {
+		sessions = await listTerminals();
+	} catch {
+		return connection ? targetFromContext(connection) : null;
+	}
+	const session = connection ? pickSession(sessions, connection) : firstConnected(sessions);
+	return session ? toTarget(session) : null;
 }
 /** 单引号包裹 + 内部转义：路径/关键字不会被 shell 当成命令注入。 */
 function shellQuote(value) {
@@ -491,8 +556,7 @@ function Field(props) {
 	})();
 }
 function ServerLogs() {
-	const targets = signal([]);
-	const targetId = signal(null);
+	const current = signal(null);
 	const records = signal([]);
 	const selectedId = signal(null);
 	const editing = signal(null);
@@ -514,11 +578,8 @@ function ServerLogs() {
 	const follow = signal(true);
 	const updatedAt = signal("");
 	let seq = 0;
-	function currentTarget() {
-		return targets().find((item) => item.sessionId === targetId()) ?? targets()[0] ?? null;
-	}
 	function storageKey() {
-		return STORAGE_PREFIX + (currentTarget()?.label ?? "default");
+		return STORAGE_PREFIX + (current()?.label ?? "default");
 	}
 	function selected() {
 		return records().find((record) => record.id === selectedId()) ?? null;
@@ -536,14 +597,14 @@ function ServerLogs() {
 		if (stored.length > 0) await load(true);
 	}
 	async function load(force = false) {
-		const target = currentTarget();
+		const server = current();
 		const record = selected();
-		if (!target || !record) return;
+		if (!server || !record) return;
 		if (busy() && !force) return;
 		const mine = ++seq;
 		busy.set(true);
 		try {
-			const result = await runServerCommand(target, logCommand(record.path, record.lines, record.filter));
+			const result = await runServerCommand(server, logCommand(record.path, record.lines, record.filter));
 			if (mine !== seq) return;
 			const failure = commandFailure(result, "读取日志失败");
 			if (failure !== null) error.set(failure);
@@ -565,11 +626,13 @@ function ServerLogs() {
 	async function init() {
 		loading.set(true);
 		try {
-			const list = await listServerTargets();
-			targets.set(list);
-			if (list.length > 0 && targetId() === null) targetId.set(list[0].sessionId);
+			current.set(await currentServerTarget());
 		} catch (failure) {
 			error.set(errorMessage(failure));
+		}
+		if (current() === null) {
+			loading.set(false);
+			return;
 		}
 		try {
 			await loadRecords();
@@ -578,13 +641,6 @@ function ServerLogs() {
 		} finally {
 			loading.set(false);
 		}
-	}
-	async function selectTarget(id) {
-		if (targetId() === id) return;
-		targetId.set(id);
-		seq += 1;
-		busy.set(false);
-		await loadRecords();
 	}
 	function selectRecord(id) {
 		if (selectedId() === id) return;
@@ -678,500 +734,482 @@ function ServerLogs() {
 			flexDirection: "column",
 			backgroundColor: c.bg()
 		}));
-		insert(__nsh_hv2, [
-			component(Row, {
-				gap: 8,
-				get style() {
-					return {
-						height: 40,
-						paddingHorizontal: 12,
-						borderBottomWidth: 1,
-						borderBottomColor: c.line(),
-						flexShrink: 0
-					};
-				},
-				get children() {
-					return [
-						(() => {
-							const __nsh_hv3 = element("text");
-							bindProp(__nsh_hv3, "style", () => ({
-								...t.h2,
-								flexShrink: 0
-							}));
-							const __nsh_hv4 = text("服务器日志");
-							append(__nsh_hv3, __nsh_hv4);
-							return __nsh_hv3;
-						})(),
-						(() => {
-							const __nsh_hv5 = element("text");
-							bindProp(__nsh_hv5, "style", () => ({
-								...t.meta,
-								flex: 1,
-								minWidth: 0
-							}));
-							insert(__nsh_hv5, () => currentTarget()?.label ?? "未连接");
-							return __nsh_hv5;
-						})(),
-						component(Button, {
-							get label() {
-								return follow() ? "停止跟随" : "跟随";
-							},
-							small: true,
-							get tone() {
-								return follow() ? "primary" : "ghost";
-							},
-							onPress: () => follow.set(!follow())
-						}),
-						component(IconButton, {
-							glyph: "⟳",
-							label: "刷新日志",
-							onPress: () => void load(true),
-							get disabled() {
-								return busy();
-							}
-						})
-					];
-				}
-			}),
-			() => targets().length > 1 ? (() => {
-				const __nsh_hv6 = element("scroll");
-				prop(__nsh_hv6, "horizontal", true);
-				prop(__nsh_hv6, "style", {
-					flexShrink: 0,
-					maxHeight: 38
-				});
-				insert(__nsh_hv6, component(Row, {
-					gap: 6,
-					style: {
-						paddingHorizontal: 12,
-						paddingVertical: 5
-					},
-					get children() {
-						return targets().map((item) => component(Button, {
-							get label() {
-								return item.label;
-							},
-							small: true,
-							get tone() {
-								return item.sessionId === currentTarget()?.sessionId ? "primary" : "ghost";
-							},
-							onPress: () => void selectTarget(item.sessionId)
+		insert(__nsh_hv2, [component(Row, {
+			gap: 8,
+			get style() {
+				return {
+					height: 40,
+					paddingHorizontal: 12,
+					borderBottomWidth: 1,
+					borderBottomColor: c.line(),
+					flexShrink: 0
+				};
+			},
+			get children() {
+				return [
+					(() => {
+						const __nsh_hv3 = element("text");
+						bindProp(__nsh_hv3, "style", () => ({
+							...t.h2,
+							flexShrink: 0
 						}));
-					}
-				}));
-				return __nsh_hv6;
-			})() : null,
-			component(Row, {
-				align: "stretch",
-				style: {
-					flex: 1,
-					minHeight: 0,
-					minWidth: 0,
-					gap: 0
-				},
-				get children() {
-					return [(() => {
-						const __nsh_hv7 = element("view");
-						bindProp(__nsh_hv7, "style", () => ({
-							width: 230,
-							flexShrink: 0,
-							minHeight: 0,
-							borderRightWidth: 1,
-							borderRightColor: c.line(),
-							flexDirection: "column"
-						}));
-						const __nsh_hv10 = element("scroll");
-						prop(__nsh_hv10, "style", {
+						const __nsh_hv4 = text("服务器日志");
+						append(__nsh_hv3, __nsh_hv4);
+						return __nsh_hv3;
+					})(),
+					(() => {
+						const __nsh_hv5 = element("text");
+						bindProp(__nsh_hv5, "style", () => ({
+							...t.meta,
 							flex: 1,
-							minHeight: 0
-						});
+							minWidth: 0
+						}));
+						insert(__nsh_hv5, () => current()?.label ?? "未连接");
+						return __nsh_hv5;
+					})(),
+					component(Button, {
+						get label() {
+							return follow() ? "停止跟随" : "跟随";
+						},
+						small: true,
+						get tone() {
+							return follow() ? "primary" : "ghost";
+						},
+						onPress: () => follow.set(!follow())
+					}),
+					component(IconButton, {
+						glyph: "⟳",
+						label: "刷新日志",
+						onPress: () => void load(true),
+						get disabled() {
+							return busy();
+						}
+					})
+				];
+			}
+		}), () => current() === null && !loading() ? component(Empty, {
+			title: "当前连接不可用",
+			get hint() {
+				return noConnectionHint();
+			},
+			get action() {
+				return component(Button, {
+					label: "重试",
+					small: true,
+					tone: "primary",
+					onPress: () => void init()
+				});
+			}
+		}) : component(Row, {
+			align: "stretch",
+			style: {
+				flex: 1,
+				minHeight: 0,
+				minWidth: 0,
+				gap: 0
+			},
+			get children() {
+				return [(() => {
+					const __nsh_hv6 = element("view");
+					bindProp(__nsh_hv6, "style", () => ({
+						width: 230,
+						flexShrink: 0,
+						minHeight: 0,
+						borderRightWidth: 1,
+						borderRightColor: c.line(),
+						flexDirection: "column"
+					}));
+					const __nsh_hv9 = element("scroll");
+					prop(__nsh_hv9, "style", {
+						flex: 1,
+						minHeight: 0
+					});
+					const __nsh_hv10 = element("view");
+					prop(__nsh_hv10, "style", {
+						paddingHorizontal: 6,
+						paddingBottom: 6,
+						flexDirection: "column",
+						gap: 3
+					});
+					insert(__nsh_hv10, [() => records().map((record) => (() => {
 						const __nsh_hv11 = element("view");
-						prop(__nsh_hv11, "style", {
-							paddingHorizontal: 6,
-							paddingBottom: 6,
+						prop(__nsh_hv11, "role", "button");
+						bindProp(__nsh_hv11, "accessibilityLabel", () => record.name);
+						prop(__nsh_hv11, "onPress", () => selectRecord(record.id));
+						bindProp(__nsh_hv11, "style", () => ({
+							paddingHorizontal: 8,
+							paddingVertical: 7,
+							borderRadius: r.control,
+							backgroundColor: record.id === selectedId() ? c.hover() : "transparent",
 							flexDirection: "column",
-							gap: 3
-						});
-						insert(__nsh_hv11, [() => records().map((record) => (() => {
-							const __nsh_hv12 = element("view");
-							prop(__nsh_hv12, "role", "button");
-							bindProp(__nsh_hv12, "accessibilityLabel", () => record.name);
-							prop(__nsh_hv12, "onPress", () => selectRecord(record.id));
-							bindProp(__nsh_hv12, "style", () => ({
-								paddingHorizontal: 8,
-								paddingVertical: 7,
-								borderRadius: r.control,
-								backgroundColor: record.id === selectedId() ? c.hover() : "transparent",
-								flexDirection: "column",
-								gap: 2
-							}));
-							const __nsh_hv13 = element("text");
-							bindProp(__nsh_hv13, "style", () => ({
-								fontSize: 12,
-								fontWeight: "500",
-								color: c.text()
-							}));
-							insert(__nsh_hv13, () => record.name);
-							const __nsh_hv14 = element("text");
-							bindProp(__nsh_hv14, "style", () => ({
-								...t.mono,
-								fontSize: 10,
-								color: c.muted()
-							}));
-							insert(__nsh_hv14, () => record.path);
-							append(__nsh_hv12, __nsh_hv13);
-							append(__nsh_hv12, __nsh_hv14);
-							return __nsh_hv12;
-						})()), () => records().length === 0 && !loading() ? (() => {
-							const __nsh_hv15 = element("text");
-							bindProp(__nsh_hv15, "style", () => ({
-								...t.meta,
-								padding: 8
-							}));
-							const __nsh_hv16 = text("还没有记录，点右上角 + 新建。");
-							append(__nsh_hv15, __nsh_hv16);
-							return __nsh_hv15;
-						})() : null]);
-						append(__nsh_hv10, __nsh_hv11);
-						append(__nsh_hv7, __nsh_hv10);
-						insert(__nsh_hv7, component(Row, {
+							gap: 2
+						}));
+						const __nsh_hv12 = element("text");
+						bindProp(__nsh_hv12, "style", () => ({
+							fontSize: 12,
+							fontWeight: "500",
+							color: c.text()
+						}));
+						insert(__nsh_hv12, () => record.name);
+						const __nsh_hv13 = element("text");
+						bindProp(__nsh_hv13, "style", () => ({
+							...t.mono,
+							fontSize: 10,
+							color: c.muted()
+						}));
+						insert(__nsh_hv13, () => record.path);
+						append(__nsh_hv11, __nsh_hv12);
+						append(__nsh_hv11, __nsh_hv13);
+						return __nsh_hv11;
+					})()), () => records().length === 0 && !loading() ? (() => {
+						const __nsh_hv14 = element("text");
+						bindProp(__nsh_hv14, "style", () => ({
+							...t.meta,
+							padding: 8
+						}));
+						const __nsh_hv15 = text("还没有记录，点右上角 + 新建。");
+						append(__nsh_hv14, __nsh_hv15);
+						return __nsh_hv14;
+					})() : null]);
+					append(__nsh_hv9, __nsh_hv10);
+					append(__nsh_hv6, __nsh_hv9);
+					insert(__nsh_hv6, component(Row, {
+						style: {
+							height: 38,
+							paddingHorizontal: 8,
+							justifyContent: "space-between",
+							flexShrink: 0
+						},
+						get children() {
+							return [(() => {
+								const __nsh_hv7 = element("text");
+								bindProp(__nsh_hv7, "style", () => t.label);
+								const __nsh_hv8 = text("日志文件");
+								append(__nsh_hv7, __nsh_hv8);
+								return __nsh_hv7;
+							})(), component(IconButton, {
+								glyph: "+",
+								label: "新建记录",
+								onPress: () => openEditor("new")
+							})];
+						}
+					}), __nsh_hv9);
+					return __nsh_hv6;
+				})(), (() => {
+					const __nsh_hv16 = element("view");
+					prop(__nsh_hv16, "style", {
+						flex: 1,
+						minWidth: 0,
+						minHeight: 0,
+						flexDirection: "column"
+					});
+					insert(__nsh_hv16, [
+						() => selected() !== null && editing() === null ? component(Row, {
+							gap: 6,
 							style: {
-								height: 38,
-								paddingHorizontal: 8,
-								justifyContent: "space-between",
+								paddingHorizontal: 10,
+								paddingVertical: 7,
 								flexShrink: 0
 							},
 							get children() {
-								return [(() => {
-									const __nsh_hv8 = element("text");
-									bindProp(__nsh_hv8, "style", () => t.label);
-									const __nsh_hv9 = text("日志文件");
-									append(__nsh_hv8, __nsh_hv9);
-									return __nsh_hv8;
-								})(), component(IconButton, {
-									glyph: "+",
-									label: "新建记录",
-									onPress: () => openEditor("new")
-								})];
+								return [
+									(() => {
+										const __nsh_hv17 = element("text");
+										bindProp(__nsh_hv17, "style", () => ({
+											...t.meta,
+											flex: 1,
+											minWidth: 0
+										}));
+										insert(__nsh_hv17, () => `${selected()?.path} · ${selected()?.lines} 行${selected()?.filter ? ` · 过滤 ${selected()?.filter}` : ""}`);
+										return __nsh_hv17;
+									})(),
+									component(Button, {
+										label: "编辑",
+										small: true,
+										onPress: () => openEditor("edit")
+									}),
+									component(Button, {
+										label: "删除",
+										small: true,
+										tone: "danger",
+										onPress: () => void removeSelected()
+									})
+								];
 							}
-						}), __nsh_hv10);
-						return __nsh_hv7;
-					})(), (() => {
-						const __nsh_hv17 = element("view");
-						prop(__nsh_hv17, "style", {
-							flex: 1,
-							minWidth: 0,
-							minHeight: 0,
-							flexDirection: "column"
-						});
-						insert(__nsh_hv17, [
-							() => selected() !== null && editing() === null ? component(Row, {
-								gap: 6,
-								style: {
-									paddingHorizontal: 10,
-									paddingVertical: 7,
-									flexShrink: 0
-								},
+						}) : null,
+						() => editing() !== null ? (() => {
+							const __nsh_hv18 = element("view");
+							bindProp(__nsh_hv18, "style", () => ({
+								margin: 10,
+								padding: 10,
+								borderWidth: 1,
+								borderColor: c.line(),
+								borderRadius: r.card,
+								flexDirection: "column",
+								gap: 7,
+								flexShrink: 0
+							}));
+							const __nsh_hv19 = element("text");
+							bindProp(__nsh_hv19, "style", () => t.label);
+							insert(__nsh_hv19, () => editing() === "new" ? "新建日志记录" : "编辑日志记录");
+							append(__nsh_hv18, __nsh_hv19);
+							insert(__nsh_hv18, [
+								component(Field, {
+									get value() {
+										return formName();
+									},
+									placeholder: "名称（如 nginx 错误日志）",
+									label: "日志记录名称",
+									get onChange() {
+										return formName.set;
+									}
+								}),
+								component(Field, {
+									get value() {
+										return formPath();
+									},
+									placeholder: "绝对路径（如 /var/log/nginx/error.log）",
+									label: "日志文件路径",
+									get onChange() {
+										return formPath.set;
+									}
+								}),
+								component(Field, {
+									get value() {
+										return formLines();
+									},
+									placeholder: "读取行数（默认 200）",
+									label: "日志读取行数",
+									get onChange() {
+										return formLines.set;
+									}
+								}),
+								component(Field, {
+									get value() {
+										return formFilter();
+									},
+									placeholder: "远端过滤关键字（可空）",
+									label: "日志过滤关键字",
+									get onChange() {
+										return formFilter.set;
+									}
+								}),
+								() => formError() !== null ? component(Notice, {
+									get message() {
+										return formError() ?? "";
+									},
+									tone: "danger"
+								}) : null,
+								component(Row, {
+									gap: 8,
+									get children() {
+										return [component(Button, {
+											label: "保存记录",
+											small: true,
+											tone: "primary",
+											onPress: () => void saveRecord()
+										}), component(Button, {
+											label: "取消",
+											small: true,
+											onPress: () => editing.set(null)
+										})];
+									}
+								})
+							]);
+							return __nsh_hv18;
+						})() : null,
+						() => records().length > 0 ? (() => {
+							const __nsh_hv20 = element("view");
+							prop(__nsh_hv20, "style", {
+								marginHorizontal: 10,
+								marginBottom: 6,
+								flexShrink: 0,
+								gap: 5
+							});
+							insert(__nsh_hv20, component(Row, {
+								gap: 5,
 								get children() {
 									return [
 										(() => {
-											const __nsh_hv18 = element("text");
-											bindProp(__nsh_hv18, "style", () => ({
-												...t.meta,
+											const __nsh_hv21 = element("view");
+											prop(__nsh_hv21, "style", {
 												flex: 1,
 												minWidth: 0
+											});
+											insert(__nsh_hv21, component(Field, {
+												get value() {
+													return query();
+												},
+												placeholder: "搜索日志（支持正则）",
+												label: "搜索日志输出",
+												get onChange() {
+													return query.set;
+												}
 											}));
-											insert(__nsh_hv18, () => `${selected()?.path} · ${selected()?.lines} 行${selected()?.filter ? ` · 过滤 ${selected()?.filter}` : ""}`);
-											return __nsh_hv18;
+											return __nsh_hv21;
 										})(),
 										component(Button, {
-											label: "编辑",
+											label: "Aa",
 											small: true,
-											onPress: () => openEditor("edit")
+											get tone() {
+												return caseSensitive() ? "primary" : "ghost";
+											},
+											onPress: () => caseSensitive.set(!caseSensitive())
 										}),
 										component(Button, {
-											label: "删除",
+											label: "W",
 											small: true,
-											tone: "danger",
-											onPress: () => void removeSelected()
-										})
+											get tone() {
+												return wholeWord() && !regex() ? "primary" : "ghost";
+											},
+											get disabled() {
+												return regex();
+											},
+											onPress: () => wholeWord.set(!wholeWord())
+										}),
+										component(Button, {
+											label: ".*",
+											small: true,
+											get tone() {
+												return regex() ? "primary" : "ghost";
+											},
+											onPress: () => regex.set(!regex())
+										}),
+										component(IconButton, {
+											glyph: "↑",
+											label: "上一个匹配",
+											get disabled() {
+												return !query() || searchResult().count === 0;
+											},
+											onPress: () => editor?.run("findPrevious")
+										}),
+										component(IconButton, {
+											glyph: "↓",
+											label: "下一个匹配",
+											get disabled() {
+												return !query() || searchResult().count === 0;
+											},
+											onPress: () => editor?.run("findNext")
+										}),
+										(() => {
+											const __nsh_hv22 = element("text");
+											bindProp(__nsh_hv22, "style", () => t.meta);
+											insert(__nsh_hv22, () => searchSummary());
+											return __nsh_hv22;
+										})()
 									];
 								}
-							}) : null,
-							() => editing() !== null ? (() => {
-								const __nsh_hv19 = element("view");
-								bindProp(__nsh_hv19, "style", () => ({
-									margin: 10,
-									padding: 10,
-									borderWidth: 1,
-									borderColor: c.line(),
-									borderRadius: r.card,
-									flexDirection: "column",
-									gap: 7,
-									flexShrink: 0
-								}));
-								const __nsh_hv20 = element("text");
-								bindProp(__nsh_hv20, "style", () => t.label);
-								insert(__nsh_hv20, () => editing() === "new" ? "新建日志记录" : "编辑日志记录");
-								append(__nsh_hv19, __nsh_hv20);
-								insert(__nsh_hv19, [
-									component(Field, {
-										get value() {
-											return formName();
-										},
-										placeholder: "名称（如 nginx 错误日志）",
-										label: "日志记录名称",
-										get onChange() {
-											return formName.set;
-										}
-									}),
-									component(Field, {
-										get value() {
-											return formPath();
-										},
-										placeholder: "绝对路径（如 /var/log/nginx/error.log）",
-										label: "日志文件路径",
-										get onChange() {
-											return formPath.set;
-										}
-									}),
-									component(Field, {
-										get value() {
-											return formLines();
-										},
-										placeholder: "读取行数（默认 200）",
-										label: "日志读取行数",
-										get onChange() {
-											return formLines.set;
-										}
-									}),
-									component(Field, {
-										get value() {
-											return formFilter();
-										},
-										placeholder: "远端过滤关键字（可空）",
-										label: "日志过滤关键字",
-										get onChange() {
-											return formFilter.set;
-										}
-									}),
-									() => formError() !== null ? component(Notice, {
-										get message() {
-											return formError() ?? "";
-										},
-										tone: "danger"
-									}) : null,
-									component(Row, {
-										gap: 8,
-										get children() {
-											return [component(Button, {
-												label: "保存记录",
-												small: true,
-												tone: "primary",
-												onPress: () => void saveRecord()
-											}), component(Button, {
-												label: "取消",
-												small: true,
-												onPress: () => editing.set(null)
-											})];
-										}
-									})
-								]);
-								return __nsh_hv19;
-							})() : null,
-							() => records().length > 0 ? (() => {
-								const __nsh_hv21 = element("view");
-								prop(__nsh_hv21, "style", {
-									marginHorizontal: 10,
-									marginBottom: 6,
-									flexShrink: 0,
-									gap: 5
+							}));
+							return __nsh_hv20;
+						})() : null,
+						() => error() !== null ? (() => {
+							const __nsh_hv23 = element("view");
+							prop(__nsh_hv23, "style", {
+								paddingHorizontal: 10,
+								paddingBottom: 6
+							});
+							insert(__nsh_hv23, component(Notice, {
+								get message() {
+									return error() ?? "";
+								},
+								tone: "danger"
+							}));
+							return __nsh_hv23;
+						})() : null,
+						() => records().length === 0 && !loading() ? component(Empty, {
+							title: "为这台服务器添加日志文件",
+							hint: "记录按服务器分别保存。名称用于识别，路径必须是服务器上的绝对路径。",
+							get action() {
+								return component(Button, {
+									label: "新建一条记录",
+									small: true,
+									tone: "primary",
+									onPress: () => openEditor("new")
 								});
-								insert(__nsh_hv21, component(Row, {
-									gap: 5,
-									get children() {
-										return [
-											(() => {
-												const __nsh_hv22 = element("view");
-												prop(__nsh_hv22, "style", {
-													flex: 1,
-													minWidth: 0
-												});
-												insert(__nsh_hv22, component(Field, {
-													get value() {
-														return query();
-													},
-													placeholder: "搜索日志（支持正则）",
-													label: "搜索日志输出",
-													get onChange() {
-														return query.set;
-													}
-												}));
-												return __nsh_hv22;
-											})(),
-											component(Button, {
-												label: "Aa",
-												small: true,
-												get tone() {
-													return caseSensitive() ? "primary" : "ghost";
-												},
-												onPress: () => caseSensitive.set(!caseSensitive())
-											}),
-											component(Button, {
-												label: "W",
-												small: true,
-												get tone() {
-													return wholeWord() && !regex() ? "primary" : "ghost";
-												},
-												get disabled() {
-													return regex();
-												},
-												onPress: () => wholeWord.set(!wholeWord())
-											}),
-											component(Button, {
-												label: ".*",
-												small: true,
-												get tone() {
-													return regex() ? "primary" : "ghost";
-												},
-												onPress: () => regex.set(!regex())
-											}),
-											component(IconButton, {
-												glyph: "↑",
-												label: "上一个匹配",
-												get disabled() {
-													return !query() || searchResult().count === 0;
-												},
-												onPress: () => editor?.run("findPrevious")
-											}),
-											component(IconButton, {
-												glyph: "↓",
-												label: "下一个匹配",
-												get disabled() {
-													return !query() || searchResult().count === 0;
-												},
-												onPress: () => editor?.run("findNext")
-											}),
-											(() => {
-												const __nsh_hv23 = element("text");
-												bindProp(__nsh_hv23, "style", () => t.meta);
-												insert(__nsh_hv23, () => searchSummary());
-												return __nsh_hv23;
-											})()
-										];
-									}
-								}));
-								return __nsh_hv21;
-							})() : null,
-							() => error() !== null ? (() => {
-								const __nsh_hv24 = element("view");
-								prop(__nsh_hv24, "style", {
-									paddingHorizontal: 10,
-									paddingBottom: 6
-								});
-								insert(__nsh_hv24, component(Notice, {
-									get message() {
-										return error() ?? "";
-									},
-									tone: "danger"
-								}));
-								return __nsh_hv24;
-							})() : null,
-							() => records().length === 0 && !loading() ? component(Empty, {
-								title: "为这台服务器添加日志文件",
-								hint: "记录按服务器分别保存。名称用于识别，路径必须是服务器上的绝对路径。",
-								get action() {
-									return component(Button, {
-										label: "新建一条记录",
-										small: true,
-										tone: "primary",
-										onPress: () => openEditor("new")
-									});
-								}
-							}) : selected() === null ? component(Empty, { title: "选择左侧的日志文件" }) : loading() && content() === "" ? component(Loading, { label: "正在读取日志…" }) : (() => {
-								const __nsh_hv25 = element("view");
-								prop(__nsh_hv25, "style", {
+							}
+						}) : selected() === null ? component(Empty, { title: "选择左侧的日志文件" }) : loading() && content() === "" ? component(Loading, { label: "正在读取日志…" }) : (() => {
+							const __nsh_hv24 = element("view");
+							prop(__nsh_hv24, "style", {
+								flex: 1,
+								minHeight: 0
+							});
+							insert(__nsh_hv24, component(Editor, {
+								style: {
 									flex: 1,
 									minHeight: 0
-								});
-								insert(__nsh_hv25, component(Editor, {
-									style: {
-										flex: 1,
-										minHeight: 0
-									},
-									ref: (ref) => editor = ref,
-									get value() {
-										return shownText();
-									},
-									readOnly: true,
-									lineNumbers: true,
-									softWrap: false,
-									folding: false,
-									activeLine: false,
-									completion: false,
-									highlighting: false,
-									fontSize: 11,
-									lineHeight: 18,
-									scrollBeyondLastLine: false,
-									placeholder: "（当前日志为空）",
-									accessibilityLabel: "服务器日志正文编辑器",
-									get search() {
-										return {
-											query: query(),
-											caseSensitive: caseSensitive(),
-											wholeWord: wholeWord(),
-											regex: regex()
-										};
-									},
-									onSearchChange: ({ result }) => searchResult.set(result),
-									onFindWithSelection: ({ query: value }) => query.set(value),
-									get styles() {
-										return {
-											content: {
-												backgroundColor: c.bg(),
-												padding: 6
-											},
-											line: { color: c.text() },
-											gutter: {
-												backgroundColor: c.bg(),
-												paddingRight: 6
-											},
-											lineNumber: {
-												color: c.muted(),
-												fontSize: 10
-											}
-										};
-									}
-								}));
-								return __nsh_hv25;
-							})(),
-							component(Row, {
-								style: {
-									paddingHorizontal: 10,
-									paddingVertical: 5,
-									flexShrink: 0,
-									justifyContent: "space-between"
 								},
-								get children() {
-									return [(() => {
-										const __nsh_hv26 = element("text");
-										bindProp(__nsh_hv26, "style", () => t.meta);
-										insert(__nsh_hv26, () => `${shownLines().length} 行`);
-										return __nsh_hv26;
-									})(), (() => {
-										const __nsh_hv27 = element("text");
-										bindProp(__nsh_hv27, "style", () => t.meta);
-										insert(__nsh_hv27, () => updatedAt() ? `更新于 ${updatedAt()}` : "");
-										return __nsh_hv27;
-									})()];
+								ref: (ref) => editor = ref,
+								get value() {
+									return shownText();
+								},
+								readOnly: true,
+								lineNumbers: true,
+								softWrap: false,
+								folding: false,
+								activeLine: false,
+								completion: false,
+								highlighting: false,
+								fontSize: 11,
+								lineHeight: 18,
+								scrollBeyondLastLine: false,
+								placeholder: "（当前日志为空）",
+								accessibilityLabel: "服务器日志正文编辑器",
+								get search() {
+									return {
+										query: query(),
+										caseSensitive: caseSensitive(),
+										wholeWord: wholeWord(),
+										regex: regex()
+									};
+								},
+								onSearchChange: ({ result }) => searchResult.set(result),
+								onFindWithSelection: ({ query: value }) => query.set(value),
+								get styles() {
+									return {
+										content: {
+											backgroundColor: c.bg(),
+											padding: 6
+										},
+										line: { color: c.text() },
+										gutter: {
+											backgroundColor: c.bg(),
+											paddingRight: 6
+										},
+										lineNumber: {
+											color: c.muted(),
+											fontSize: 10
+										}
+									};
 								}
-							})
-						]);
-						return __nsh_hv17;
-					})()];
-				}
-			})
-		]);
+							}));
+							return __nsh_hv24;
+						})(),
+						component(Row, {
+							style: {
+								paddingHorizontal: 10,
+								paddingVertical: 5,
+								flexShrink: 0,
+								justifyContent: "space-between"
+							},
+							get children() {
+								return [(() => {
+									const __nsh_hv25 = element("text");
+									bindProp(__nsh_hv25, "style", () => t.meta);
+									insert(__nsh_hv25, () => `${shownLines().length} 行`);
+									return __nsh_hv25;
+								})(), (() => {
+									const __nsh_hv26 = element("text");
+									bindProp(__nsh_hv26, "style", () => t.meta);
+									insert(__nsh_hv26, () => updatedAt() ? `更新于 ${updatedAt()}` : "");
+									return __nsh_hv26;
+								})()];
+							}
+						})
+					]);
+					return __nsh_hv16;
+				})()];
+			}
+		})]);
 		return __nsh_hv2;
 	})();
 }
