@@ -43,6 +43,16 @@ async function openApp(options = {}) {
 	if (options.context) payload.context = options.context;
 	await navopNative().App.open(payload);
 }
+/**
+* 原地放大当前面板：面板铺满终端内容区，复用同一个页面实例——
+* 不重连、不新开页签；再调一次还原。
+*
+* 只有从侧栏打开的面板（`params.surface === "panel"`）有效，页签里的页面
+* 没有“可放大的容器”，宿主返回 `{ ok: false }`（这里忽略返回值）。
+*/
+async function maximizePanel() {
+	await navopNative().App.maximize();
+}
 /** 列出宿主里的终端会话。 */
 async function listTerminals() {
 	return (await navopNative().Terminal.list())?.sessions ?? [];
@@ -690,12 +700,25 @@ function targetFromContext(connection) {
 function firstConnected(sessions) {
 	return sessions.find((session) => session.connected) ?? null;
 }
+/** 会话列表的等待上限：宿主数据面不通时不让页面永远卡在 loading。 */
+const TERMINAL_LIST_TIMEOUT_MS = 3e3;
+/** `Terminal.list` 偶尔长期不返回（面板/页签切 surface 时），加一道兜底。 */
+async function listTerminalsWithDeadline() {
+	let timer;
+	try {
+		return await Promise.race([listTerminals(), new Promise((_, reject) => {
+			timer = setTimeout(() => reject(/* @__PURE__ */ new Error("Terminal.list timed out")), TERMINAL_LIST_TIMEOUT_MS);
+		})]);
+	} finally {
+		if (timer !== void 0) clearTimeout(timer);
+	}
+}
 /** 面板绑定的当前连接：宿主打开面板时所在的那台终端。 */
 async function currentServerTarget() {
 	const connection = panelConnection();
 	let sessions;
 	try {
-		sessions = await listTerminals();
+		sessions = await listTerminalsWithDeadline();
 	} catch {
 		return connection ? targetFromContext(connection) : null;
 	}
@@ -986,7 +1009,9 @@ function LogConsole(props) {
 				}),
 				() => props.onExpand ? component(IconButton, {
 					glyph: "⤢",
-					label: "在页签中打开",
+					get label() {
+						return props.expandLabel ?? "在页签中打开";
+					},
 					get onPress() {
 						return props.onExpand;
 					}
@@ -1297,10 +1322,17 @@ function DockerPanel() {
 		selectedId.set(null);
 		selectedName.set("");
 	}
-	/** 面板太窄时把日志丢到全宽页签：同一台机器、同一个容器。 */
+	/**
+	* 放大日志：面板里原地铺满终端内容区（宿主 `App.maximize()`，复用同一份
+	* 页面实例，不重连、不新开页签）；没有面板容器时退回全宽页签。
+	*/
 	function expandLogs() {
 		const id = selectedId();
 		if (id === null) return;
+		if (params.surface === "panel") {
+			maximizePanel();
+			return;
+		}
 		openApp({
 			route: `logs:${id}`,
 			context: {
@@ -1612,6 +1644,9 @@ function DockerPanel() {
 					},
 					onPull: () => void tail.pull(current(), selectedId()),
 					onExpand: expandLogs,
+					get expandLabel() {
+						return params.surface === "panel" ? "放大面板" : "在页签中打开";
+					},
 					onClose: closeLogs
 				}));
 				return __nsh_hv10;

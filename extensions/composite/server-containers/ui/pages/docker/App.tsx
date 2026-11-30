@@ -30,7 +30,7 @@ import {
   type ServerTarget,
 } from "../../lib/server";
 import { createLogTail } from "../../lib/logs";
-import { openApp } from "../../lib/navop";
+import { maximizePanel, openApp, params } from "../../lib/navop";
 import { LogConsole } from "../../components/log-console";
 import { NoTarget, PanelBody, PanelFooter } from "../../lib/panel";
 
@@ -173,10 +173,17 @@ export default function DockerPanel() {
     selectedName.set("");
   }
 
-  /** 面板太窄时把日志丢到全宽页签：同一台机器、同一个容器。 */
+  /**
+   * 放大日志：面板里原地铺满终端内容区（宿主 `App.maximize()`，复用同一份
+   * 页面实例，不重连、不新开页签）；没有面板容器时退回全宽页签。
+   */
   function expandLogs() {
     const id = selectedId();
     if (id === null) return;
+    if (params.surface === "panel") {
+      void maximizePanel();
+      return;
+    }
     void openApp({
       route: `logs:${id}`,
       context: {
@@ -384,6 +391,7 @@ export default function DockerPanel() {
             title={`容器日志 · ${selectedName() || selectedId() || ""}`}
             onPull={() => void tail.pull(current(), selectedId())}
             onExpand={expandLogs}
+            expandLabel={params.surface === "panel" ? "放大面板" : "在页签中打开"}
             onClose={closeLogs}
           />
         </View>

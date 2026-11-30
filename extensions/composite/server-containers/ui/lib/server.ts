@@ -130,12 +130,33 @@ function firstConnected(sessions: TerminalSession[]): TerminalSession | null {
   return sessions.find((session) => session.connected) ?? null;
 }
 
+/** 会话列表的等待上限：宿主数据面不通时不让页面永远卡在 loading。 */
+const TERMINAL_LIST_TIMEOUT_MS = 3_000;
+
+/** `Terminal.list` 偶尔长期不返回（面板/页签切 surface 时），加一道兜底。 */
+async function listTerminalsWithDeadline(): Promise<TerminalSession[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      listTerminals(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Terminal.list timed out")),
+          TERMINAL_LIST_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 /** 面板绑定的当前连接：宿主打开面板时所在的那台终端。 */
 export async function currentServerTarget(): Promise<ServerTarget | null> {
   const connection = panelConnection();
   let sessions: TerminalSession[];
   try {
-    sessions = await listTerminals();
+    sessions = await listTerminalsWithDeadline();
   } catch {
     // 数据面不可达（宿主未挂载 terminal UI set）时只能用上下文兜底。
     return connection ? targetFromContext(connection) : null;
