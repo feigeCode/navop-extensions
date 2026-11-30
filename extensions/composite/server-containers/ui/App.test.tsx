@@ -148,6 +148,20 @@ test("日志过滤大小写不敏感，空查询原样返回", () => {
   expect(shortTime("2026-11-30T02:13:45.123456789Z")).toBe("02:13:45");
 });
 
+test("正则过滤按整行匹配，非法正则按无匹配处理", () => {
+  const lines = parseLogLines(
+    "2026-11-30T02:13:45.000000001Z GET /health\n2026-11-30T02:13:46.000000001Z POST /orders\n",
+  );
+  expect(filterLogLines(lines, "^GET|^POST", { regex: true }).length).toBe(2);
+  expect(filterLogLines(lines, "POST /\\w+", { regex: true }).map((line) => line.text)).toEqual([
+    "POST /orders",
+  ]);
+  expect(filterLogLines(lines, "get", { regex: true, caseSensitive: true }).length).toBe(0);
+  expect(filterLogLines(lines, "get", { regex: true }).length).toBe(1);
+  // 写了一半的 `[`：非法正则不能抛，也不能返回全部行。
+  expect(filterLogLines(lines, "[", { regex: true }).length).toBe(0);
+});
+
 test("本地终端的命令回显不会被当成日志行", () => {
   const lines = parseLogLines(
     "$ docker logs --timestamps --since '2026-11-30T02:13:45Z' 'abc' 2>&1\n2026-11-30T02:13:46.000000001Z real line\n",
