@@ -158,20 +158,26 @@ export default function DockerPanel() {
     }
   }
 
-  async function openLogs(row: DockerContainer) {
+  // 读一次日志正文。打开与刷新共用：刷新时保留上一次的正文，
+  // 正文区域不会闪成空屏，失败也只在正文里替换成错误信息。
+  async function loadLogs(containerId: string) {
     const server = current();
     if (!server) return;
-    selectedId.set(row.id);
-    logs.set("");
     logsLoading.set(true);
     try {
-      const result = await runServerCommand(server, dockerLogsCommand(row.id));
+      const result = await runServerCommand(server, dockerLogsCommand(containerId));
       logs.set(result.stdout || result.stderr || "（这个容器还没有日志输出）");
     } catch (failure) {
       logs.set(errorMessage(failure));
     } finally {
       logsLoading.set(false);
     }
+  }
+
+  async function openLogs(row: DockerContainer) {
+    selectedId.set(row.id);
+    logs.set("");
+    await loadLogs(row.id);
   }
 
   async function runAction() {
@@ -360,10 +366,23 @@ export default function DockerPanel() {
           }}
         >
           <Row style={{ paddingHorizontal: 12, paddingTop: 6, justifyContent: "space-between" }}>
-            <Text style={t.label}>{`容器日志（末尾 ${LOG_TAIL} 行）`}</Text>
-            <IconButton glyph="×" label="关闭日志" onPress={() => selectedId.set(null)} />
+            <Text style={{ ...t.label, flex: 1 }}>
+              {`容器日志（末尾 ${LOG_TAIL} 行${logsLoading() ? " · 刷新中…" : ""}）`}
+            </Text>
+            <Row gap={4}>
+              <IconButton
+                glyph="⟳"
+                label="刷新日志"
+                onPress={() => {
+                  const id = selectedId();
+                  if (id !== null) void loadLogs(id);
+                }}
+                disabled={logsLoading()}
+              />
+              <IconButton glyph="×" label="关闭日志" onPress={() => selectedId.set(null)} />
+            </Row>
           </Row>
-          {logsLoading() ? (
+          {logsLoading() && logs().length === 0 ? (
             <Loading label="正在读取容器日志…" />
           ) : (
             <Scroll style={{ flex: 1, minHeight: 0 }}>

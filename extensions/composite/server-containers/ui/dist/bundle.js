@@ -849,20 +849,23 @@ function DockerPanel() {
 			loading.set(false);
 		}
 	}
-	async function openLogs(row) {
+	async function loadLogs(containerId) {
 		const server = current();
 		if (!server) return;
-		selectedId.set(row.id);
-		logs.set("");
 		logsLoading.set(true);
 		try {
-			const result = await runServerCommand(server, dockerLogsCommand(row.id));
+			const result = await runServerCommand(server, dockerLogsCommand(containerId));
 			logs.set(result.stdout || result.stderr || "（这个容器还没有日志输出）");
 		} catch (failure) {
 			logs.set(errorMessage(failure));
 		} finally {
 			logsLoading.set(false);
 		}
+	}
+	async function openLogs(row) {
+		selectedId.set(row.id);
+		logs.set("");
+		await loadLogs(row.id);
 	}
 	async function runAction() {
 		const pending = pendingAction();
@@ -1159,16 +1162,34 @@ function DockerPanel() {
 					get children() {
 						return [(() => {
 							const __nsh_hv11 = element("text");
-							bindProp(__nsh_hv11, "style", () => t.label);
-							insert(__nsh_hv11, `容器日志（末尾 ${LOG_TAIL$1} 行）`);
+							bindProp(__nsh_hv11, "style", () => ({
+								...t.label,
+								flex: 1
+							}));
+							insert(__nsh_hv11, () => `容器日志（末尾 ${LOG_TAIL$1} 行${logsLoading() ? " · 刷新中…" : ""}）`);
 							return __nsh_hv11;
-						})(), component(IconButton, {
-							glyph: "×",
-							label: "关闭日志",
-							onPress: () => selectedId.set(null)
+						})(), component(Row, {
+							gap: 4,
+							get children() {
+								return [component(IconButton, {
+									glyph: "⟳",
+									label: "刷新日志",
+									onPress: () => {
+										const id = selectedId();
+										if (id !== null) loadLogs(id);
+									},
+									get disabled() {
+										return logsLoading();
+									}
+								}), component(IconButton, {
+									glyph: "×",
+									label: "关闭日志",
+									onPress: () => selectedId.set(null)
+								})];
+							}
 						})];
 					}
-				}), () => logsLoading() ? component(Loading, { label: "正在读取容器日志…" }) : (() => {
+				}), () => logsLoading() && logs().length === 0 ? component(Loading, { label: "正在读取容器日志…" }) : (() => {
 					const __nsh_hv12 = element("scroll");
 					prop(__nsh_hv12, "style", {
 						flex: 1,
