@@ -58,6 +58,17 @@ export async function openApp(options: OpenAppOptions = {}): Promise<void> {
   await navopNative().App.open(payload);
 }
 
+/**
+ * 原地放大当前面板：面板铺满终端内容区，复用同一个页面实例——
+ * 不重连、不新开页签；再调一次还原。
+ *
+ * 只有从侧栏打开的面板（`params.surface === "panel"`）有效，页签里的页面
+ * 没有“可放大的容器”，宿主返回 `{ ok: false }`（这里忽略返回值）。
+ */
+export async function maximizePanel(): Promise<void> {
+  await navopNative().App.maximize();
+}
+
 // -- navop.terminal --
 
 export type TerminalSession = {

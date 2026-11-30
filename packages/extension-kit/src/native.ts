@@ -205,6 +205,8 @@ export type NativeAppModule = {
     route?: string;
     context?: Record<string, unknown>;
   }): Promise<{ ok: boolean }>;
+  /** 原地放大当前面板（只有面板 surface 有效；页签里返回 ok:false）。 */
+  maximize(): Promise<{ ok: boolean }>;
 };
 
 export type NavopNative = {
