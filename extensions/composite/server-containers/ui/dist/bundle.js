@@ -2,7 +2,7 @@ import { append, bindProp, component, element, insert, prop, setup, text } from 
 import { cleanup, effect, host, mount, nativeModule, signal, token } from "nsh";
 
 //#region \0nsh-app
-setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.7\",\"build\":10,\"development\":true}");
+setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.9\",\"build\":12,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/navop.ts
