@@ -2,7 +2,7 @@ import { append, bindProp, component, element, insert, prop, setup, text } from 
 import { cleanup, effect, host, mount, nativeModule, signal, token } from "nsh";
 
 //#region \0nsh-app
-setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.9\",\"build\":12,\"development\":true}");
+setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.11\",\"build\":13,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/navop.ts
@@ -832,10 +832,24 @@ function isCommandEcho(line) {
 	return line.ts.length === 0 && line.raw.includes("docker logs --timestamps");
 }
 /** 关键字过滤（大小写不敏感），用于页签里的搜索。 */
-function filterLogLines(lines, needle) {
-	const query = needle.trim().toLowerCase();
-	if (query.length === 0) return lines;
-	return lines.filter((line) => line.text.toLowerCase().includes(query));
+function filterLogLines(lines, needle, options = {}) {
+	const trimmed = needle.trim();
+	if (trimmed.length === 0) return lines;
+	if (options.regex) {
+		const pattern = compileFilterPattern(trimmed, options.caseSensitive ?? false);
+		if (pattern === null) return [];
+		return lines.filter((line) => pattern.test(line.text));
+	}
+	const query = options.caseSensitive ? trimmed : trimmed.toLowerCase();
+	return lines.filter((line) => options.caseSensitive ? line.text.includes(query) : line.text.toLowerCase().includes(query));
+}
+/** 正则过滤用的编译结果；非法时返回 `null`（调用方按「无匹配」处理）。 */
+function compileFilterPattern(needle, caseSensitive) {
+	try {
+		return new RegExp(needle, caseSensitive ? "" : "i");
+	} catch {
+		return null;
+	}
 }
 /**
 * 跟随器：首帧 + 增量 + 暂停/继续，面板和页签共用。
@@ -934,9 +948,14 @@ function createLogTail(options = {}) {
 //#region components/log-console.tsx
 function LogConsole(props) {
 	const query = signal("");
+	const caseSensitive = signal(false);
+	const regex = signal(false);
 	const showTimestamps = signal(!props.compact);
 	let scroll = null;
-	const visible = () => filterLogLines(props.tail.lines(), query());
+	const visible = () => filterLogLines(props.tail.lines(), query(), {
+		regex: regex(),
+		caseSensitive: caseSensitive()
+	});
 	effect(() => {
 		props.tail.lines();
 		if (props.tail.following()) scroll?.scrollToEnd({ animated: false });
@@ -1050,7 +1069,23 @@ function LogConsole(props) {
 								return query();
 							},
 							onChange: (value) => query.set(value),
-							placeholder: "过滤日志行…"
+							placeholder: "过滤日志行（支持正则）…"
+						}),
+						component(Button, {
+							label: "Aa",
+							small: true,
+							get tone() {
+								return caseSensitive() ? "primary" : "ghost";
+							},
+							onPress: () => caseSensitive.set(!caseSensitive())
+						}),
+						component(Button, {
+							label: ".*",
+							small: true,
+							get tone() {
+								return regex() ? "primary" : "ghost";
+							},
+							onPress: () => regex.set(!regex())
 						}),
 						(() => {
 							const __nsh_hv2 = element("text");
@@ -1111,28 +1146,42 @@ function LogConsole(props) {
 					paddingHorizontal: 12,
 					paddingVertical: 4
 				});
-				insert(__nsh_hv10, () => visible().map((line) => component(Row, {
+				insert(__nsh_hv10, () => visible().map((line, index) => component(Row, {
 					gap: 6,
 					wrap: true,
 					style: { alignItems: "flex-start" },
 					get children() {
-						return [() => showTimestamps() && line.ts.length > 0 ? (() => {
-							const __nsh_hv11 = element("text");
-							bindProp(__nsh_hv11, "style", () => ({
-								...t.monoDim,
-								fontSize: 10.5
-							}));
-							insert(__nsh_hv11, () => shortTime(line.ts));
-							return __nsh_hv11;
-						})() : null, (() => {
-							const __nsh_hv12 = element("text");
-							bindProp(__nsh_hv12, "style", () => ({
-								...t.mono,
-								fontSize: 11
-							}));
-							insert(__nsh_hv12, () => line.text.length > 0 ? line.text : " ");
-							return __nsh_hv12;
-						})()];
+						return [
+							() => props.compact ? null : (() => {
+								const __nsh_hv11 = element("text");
+								bindProp(__nsh_hv11, "style", () => ({
+									...t.monoDim,
+									fontSize: 10.5,
+									minWidth: 34,
+									textAlign: "right"
+								}));
+								insert(__nsh_hv11, () => String(index + 1));
+								return __nsh_hv11;
+							})(),
+							() => showTimestamps() && line.ts.length > 0 ? (() => {
+								const __nsh_hv12 = element("text");
+								bindProp(__nsh_hv12, "style", () => ({
+									...t.monoDim,
+									fontSize: 10.5
+								}));
+								insert(__nsh_hv12, () => shortTime(line.ts));
+								return __nsh_hv12;
+							})() : null,
+							(() => {
+								const __nsh_hv13 = element("text");
+								bindProp(__nsh_hv13, "style", () => ({
+									...t.mono,
+									fontSize: 11
+								}));
+								insert(__nsh_hv13, () => line.text.length > 0 ? line.text : " ");
+								return __nsh_hv13;
+							})()
+						];
 					}
 				})));
 				append(__nsh_hv9, __nsh_hv10);

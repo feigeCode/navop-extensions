@@ -85,10 +85,34 @@ export function isCommandEcho(line: LogLine): boolean {
 }
 
 /** 关键字过滤（大小写不敏感），用于页签里的搜索。 */
-export function filterLogLines(lines: LogLine[], needle: string): LogLine[] {
-  const query = needle.trim().toLowerCase();
-  if (query.length === 0) return lines;
-  return lines.filter((line) => line.text.toLowerCase().includes(query));
+export function filterLogLines(
+  lines: LogLine[],
+  needle: string,
+  options: { regex?: boolean; caseSensitive?: boolean } = {},
+): LogLine[] {
+  const trimmed = needle.trim();
+  if (trimmed.length === 0) return lines;
+  if (options.regex) {
+    // 写了一半的正则在输入过程中必然不合法：当作没有匹配，不抛、不吞掉正文。
+    const pattern = compileFilterPattern(trimmed, options.caseSensitive ?? false);
+    if (pattern === null) return [];
+    return lines.filter((line) => pattern.test(line.text));
+  }
+  const query = options.caseSensitive ? trimmed : trimmed.toLowerCase();
+  return lines.filter((line) =>
+    options.caseSensitive
+      ? line.text.includes(query)
+      : line.text.toLowerCase().includes(query),
+  );
+}
+
+/** 正则过滤用的编译结果；非法时返回 `null`（调用方按「无匹配」处理）。 */
+function compileFilterPattern(needle: string, caseSensitive: boolean): RegExp | null {
+  try {
+    return new RegExp(needle, caseSensitive ? "" : "i");
+  } catch {
+    return null;
+  }
 }
 
 /**

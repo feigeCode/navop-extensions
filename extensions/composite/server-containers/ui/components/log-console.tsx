@@ -36,10 +36,16 @@ export type LogConsoleProps = {
 
 export function LogConsole(props: LogConsoleProps) {
   const query = signal("");
+  const caseSensitive = signal(false);
+  const regex = signal(false);
   const showTimestamps = signal(!props.compact);
   let scroll: ScrollHandle = null;
 
-  const visible = (): LogLine[] => filterLogLines(props.tail.lines(), query());
+  const visible = (): LogLine[] =>
+    filterLogLines(props.tail.lines(), query(), {
+      regex: regex(),
+      caseSensitive: caseSensitive(),
+    });
 
   // 新行进来时把视口钉在底部；暂停跟随（用户在看历史）就不动它。
   effect(() => {
@@ -111,7 +117,19 @@ export function LogConsole(props: LogConsoleProps) {
           gap={8}
           style={{ paddingHorizontal: 12, paddingVertical: 6, flexShrink: 0, alignItems: "center" }}
         >
-          <SearchField value={query()} onChange={(value) => query.set(value)} placeholder="过滤日志行…" />
+          <SearchField value={query()} onChange={(value) => query.set(value)} placeholder="过滤日志行（支持正则）…" />
+          <Button
+            label="Aa"
+            small
+            tone={caseSensitive() ? "primary" : "ghost"}
+            onPress={() => caseSensitive.set(!caseSensitive())}
+          />
+          <Button
+            label=".*"
+            small
+            tone={regex() ? "primary" : "ghost"}
+            onPress={() => regex.set(!regex())}
+          />
           <Text style={t.meta}>
             {query().trim().length > 0
               ? `${visible().length} / ${props.tail.lines().length} 行`
@@ -137,8 +155,20 @@ export function LogConsole(props: LogConsoleProps) {
           style={{ flex: 1, minHeight: 0 }}
         >
           <View style={{ flexDirection: "column", paddingHorizontal: 12, paddingVertical: 4 }}>
-            {visible().map((line) => (
+            {visible().map((line, index) => (
               <Row gap={6} wrap style={{ alignItems: "flex-start" }}>
+                {props.compact ? null : (
+                  <Text
+                    style={{
+                      ...t.monoDim,
+                      fontSize: 10.5,
+                      minWidth: 34,
+                      textAlign: "right",
+                    }}
+                  >
+                    {String(index + 1)}
+                  </Text>
+                )}
                 {showTimestamps() && line.ts.length > 0 ? (
                   <Text style={{ ...t.monoDim, fontSize: 10.5 }}>{shortTime(line.ts)}</Text>
                 ) : null}
