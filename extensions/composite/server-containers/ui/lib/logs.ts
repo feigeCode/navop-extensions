@@ -22,6 +22,16 @@ export const LOG_TAIL_LINES = 200;
 export const LOG_BUFFER_LIMIT = 5000;
 /** 跟随刷新的间隔。 */
 export const LOG_FOLLOW_MS = 1500;
+/** 日志面板默认高度、拖拽下限与上限（像素）。 */
+export const LOG_PANEL_HEIGHT = 240;
+export const LOG_PANEL_MIN_HEIGHT = 140;
+export const LOG_PANEL_MAX_HEIGHT = 900;
+
+/** 把拖拽出来的高度夹进可读区间：面板不塌成一条，也不把容器列表挤没。 */
+export function clampLogPanelHeight(height: number): number {
+  if (!Number.isFinite(height)) return LOG_PANEL_HEIGHT;
+  return Math.min(LOG_PANEL_MAX_HEIGHT, Math.max(LOG_PANEL_MIN_HEIGHT, Math.round(height)));
+}
 
 const TS_PREFIX = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s(.*)$/;
 

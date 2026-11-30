@@ -3,7 +3,7 @@
 // 与 com.navop.docker 扩展的分工：那个扩展连 Docker 守护进程（socket/TCP），
 // 功能完整；这个面板面向「我已经 SSH 到一台服务器，只想快速看容器」，复用
 // 现有终端会话，不要求服务器暴露 Docker 端口。
-import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, PanResponder, Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import {
   Badge,
@@ -29,7 +29,7 @@ import {
   shellQuote,
   type ServerTarget,
 } from "../../lib/server";
-import { createLogTail } from "../../lib/logs";
+import { clampLogPanelHeight, createLogTail } from "../../lib/logs";
 import { maximizePanel, openApp, params } from "../../lib/navop";
 import { LogConsole } from "../../components/log-console";
 import { NoTarget, PanelBody, PanelFooter } from "../../lib/panel";
@@ -45,7 +45,7 @@ export type DockerContainer = {
 
 const REFRESH_MS = 5000;
 /** 日志区高度，点：固定高度让标题行下的 Scroll 有确定的可用空间。 */
-const LOG_PANEL_HEIGHT = 240;
+const LOG_PANEL_INITIAL_HEIGHT = 240;
 
 /** `docker ps --format '{{json .}}'` 每行一个 JSON 对象；坏行跳过而不是整页失败。 */
 export function parseContainers(stdout: string): DockerContainer[] {
@@ -101,6 +101,19 @@ export default function DockerPanel() {
   const selectedName = signal("");
   // 日志跟随：面板常驻轮询新行，切容器/关日志时 reset。
   const tail = createLogTail();
+  // 日志面板的高度跟着分隔条拖拽走：往上抬看更多行，往下压把列表露出来。
+  const logHeight = signal(LOG_PANEL_INITIAL_HEIGHT);
+  const logDragOrigin = { current: LOG_PANEL_INITIAL_HEIGHT };
+  const logResize = PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: () => {
+      logDragOrigin.current = logHeight();
+    },
+    onPanResponderMove: (_event, gesture) => {
+      logHeight.set(clampLogPanelHeight(logDragOrigin.current - gesture.dy));
+    },
+  });
   const pendingAction = signal<{ action: string; id: string; name: string } | null>(null);
   const actionBusy = signal(false);
   let seq = 0;
@@ -379,12 +392,24 @@ export default function DockerPanel() {
             flexShrink: 1,
             // 日志区必须先有确定高度：里面的 Scroll 是滚动容器，不参与父级的内容测量，
             // 只写 maxHeight 的话这一块会缩成标题行高，日志正文高度为 0（issue #623）。
-            height: LOG_PANEL_HEIGHT,
+            height: logHeight(),
             borderTopWidth: 1,
             borderTopColor: c.line(),
             flexDirection: "column",
           }}
         >
+          <View
+            {...logResize.panHandlers}
+            style={{
+              flexShrink: 0,
+              height: 8,
+              cursor: "row-resize",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <View style={{ width: 36, height: 2, backgroundColor: c.line() }} />
+          </View>
           <LogConsole
             compact
             tail={tail}

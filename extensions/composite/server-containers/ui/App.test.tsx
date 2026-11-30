@@ -4,6 +4,7 @@ import { expect, open, test } from "nsh/test";
 import { TEST_PARAMS, hostHandlers } from "./lib/test-host";
 import { commandFailure, pickSession, toTarget } from "./lib/server";
 import {
+  clampLogPanelHeight,
   filterLogLines,
   isCommandEcho,
   lastTimestamp,
@@ -160,6 +161,14 @@ test("正则过滤按整行匹配，非法正则按无匹配处理", () => {
   expect(filterLogLines(lines, "get", { regex: true }).length).toBe(1);
   // 写了一半的 `[`：非法正则不能抛，也不能返回全部行。
   expect(filterLogLines(lines, "[", { regex: true }).length).toBe(0);
+});
+
+test("拖拽日志面板的高度被夹在可读区间里", () => {
+  expect(clampLogPanelHeight(320)).toBe(320);
+  expect(clampLogPanelHeight(10)).toBe(140);
+  expect(clampLogPanelHeight(5000)).toBe(900);
+  expect(clampLogPanelHeight(Number.NaN)).toBe(240);
+  expect(clampLogPanelHeight(321.6)).toBe(322);
 });
 
 test("本地终端的命令回显不会被当成日志行", () => {

@@ -1,8 +1,9 @@
 // Kubernetes 面板：经当前服务器上的 kubectl 读取 Pod，独立面板，不与 Docker 混排。
 //
 // 只依赖服务器上已有的 kubeconfig / 上下文；面板不接收、不保存任何凭据。
-import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, PanResponder, Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
+import { clampLogPanelHeight } from "../../lib/logs";
 import {
   Badge,
   Button,
@@ -40,7 +41,7 @@ export type KubePod = {
 const REFRESH_MS = 5000;
 const LOG_TAIL = 200;
 /** 日志区高度，点：固定高度让标题行下的 Scroll 有确定的可用空间。 */
-const LOG_PANEL_HEIGHT = 180;
+const LOG_PANEL_INITIAL_HEIGHT = 180;
 
 export function kubectlPodsCommand(namespace: string): string {
   const scope = namespace.trim().length === 0 ? "--all-namespaces" : `-n ${shellQuote(namespace.trim())}`;
@@ -114,6 +115,19 @@ export default function KubernetesPanel() {
   const autoRefresh = signal(false);
   const selected = signal<KubePod | null>(null);
   const logs = signal("");
+  // 和 Docker 面板一致：拖分隔条改日志区高度。
+  const logHeight = signal(LOG_PANEL_INITIAL_HEIGHT);
+  const logDragOrigin = { current: LOG_PANEL_INITIAL_HEIGHT };
+  const logResize = PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: () => {
+      logDragOrigin.current = logHeight();
+    },
+    onPanResponderMove: (_event, gesture) => {
+      logHeight.set(clampLogPanelHeight(logDragOrigin.current - gesture.dy));
+    },
+  });
   const logsLoading = signal(false);
   let seq = 0;
 
@@ -331,12 +345,24 @@ export default function KubernetesPanel() {
             flexShrink: 1,
             // 日志区必须先有确定高度：里面的 Scroll 是滚动容器，不参与父级的内容测量，
             // 只写 maxHeight 的话这一块会缩成标题行高，日志正文高度为 0（issue #623）。
-            height: LOG_PANEL_HEIGHT,
+            height: logHeight(),
             borderTopWidth: 1,
             borderTopColor: c.line(),
             flexDirection: "column",
           }}
         >
+          <View
+            {...logResize.panHandlers}
+            style={{
+              flexShrink: 0,
+              height: 8,
+              cursor: "row-resize",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <View style={{ width: 36, height: 2, backgroundColor: c.line() }} />
+          </View>
           <Row style={{ paddingHorizontal: 12, paddingTop: 6, justifyContent: "space-between" }}>
             <Text style={t.label}>{`${selected()?.namespace}/${selected()?.name} 日志`}</Text>
             <IconButton glyph="×" label="关闭日志" onPress={() => selected.set(null)} />
