@@ -24,6 +24,7 @@ const roots = [
   "extensions/mcp-helper",
   "extensions/acp-agent",
   "extensions/composite",
+  "extensions/tools",
   "extensions/wasm",
   "extensions/language",
   "extensions/language-bundle",

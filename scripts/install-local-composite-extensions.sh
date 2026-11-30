@@ -51,13 +51,19 @@ install_root() {
 
 metadata_path() {
   local id="$1"
-  for root in extensions/composite extensions/wasm; do
+  local root found=""
+  for root in extensions/composite extensions/tools extensions/wasm; do
     if [ -f "${REPO_DIR}/${root}/${id}/extension.build.json" ]; then
-      printf '%s\n' "${REPO_DIR}/${root}/${id}/extension.build.json"
-      return
+      if [ -n "$found" ]; then
+        fail "ambiguous composite extension: ${id}"
+      fi
+      found="${REPO_DIR}/${root}/${id}/extension.build.json"
     fi
   done
-  fail "unknown composite extension: ${id}"
+  if [ -z "$found" ]; then
+    fail "unknown composite extension: ${id}"
+  fi
+  printf '%s\n' "$found"
 }
 
 extension_ids() {
@@ -65,7 +71,7 @@ extension_ids() {
     printf '%s\n' "$1"
     return
   fi
-  for root in "${REPO_DIR}/extensions/composite" "${REPO_DIR}/extensions/wasm"; do
+  for root in "${REPO_DIR}/extensions/composite" "${REPO_DIR}/extensions/tools" "${REPO_DIR}/extensions/wasm"; do
     [ -d "$root" ] || continue
     for metadata in "$root"/*/extension.build.json; do
       [ -f "$metadata" ] && basename "$(dirname "$metadata")"
@@ -98,6 +104,10 @@ install_one() {
   node "${SCRIPT_DIR}/release-driver.mjs" "$id" "$version" --target "$target" --artifact-dir "$ARTIFACT_DIR"
   package_dir="${REPO_DIR}/target/extension-packages/${target}/${id}"
   manifest_id="$(json_value "${package_dir}/extension.json" 'data.id')"
+  source_id="$(json_value "$manifest" 'data.id')"
+  if [ "$manifest_id" != "$source_id" ]; then
+    fail "packaged extension id mismatch: expected ${source_id}, got ${manifest_id}"
+  fi
   root="$(install_root)"
   destination="${root}/${manifest_id}"
   mkdir -p "$root"

@@ -25,6 +25,8 @@ extensions/
     oceanbase/    Go OceanBase IPC 数据库驱动
     opengauss/    Rust openGauss IPC 数据库驱动
     oracle-go/    Go Oracle IPC 数据库驱动（纯 Go，godror）
+  tools/
+    developer-toolbox/ 开发工具单入口：原生 JSON、编码摘要、AES、文本对比、OTP 与 Hosts
   remote-desktop/
     rdp/          Rust RDP 远程桌面 provider
     rdp-helper/   Rust RDP helper 二进制（Cargo workspace）

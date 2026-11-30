@@ -15,11 +15,19 @@ REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 SOURCE_DIR="${REPO_DIR}/extensions/composite/${EXTENSION_ID}"
 if [ ! -d "$SOURCE_DIR" ]; then
+  SOURCE_DIR="${REPO_DIR}/extensions/tools/${EXTENSION_ID}"
+fi
+if [ ! -d "$SOURCE_DIR" ]; then
   SOURCE_DIR="${REPO_DIR}/extensions/wasm/${EXTENSION_ID}"
 fi
 BUILD_METADATA="${SOURCE_DIR}/extension.build.json"
 if [ ! -f "$BUILD_METADATA" ]; then
   echo "Missing composite extension build metadata: ${BUILD_METADATA}" >&2
+  exit 1
+fi
+BUILD_ID="$(node -e 'const data = require(process.argv[1]); process.stdout.write(data.id || "");' "$BUILD_METADATA")"
+if [ "$BUILD_ID" != "$EXTENSION_ID" ]; then
+  echo "Build metadata id does not match requested extension: ${BUILD_ID} != ${EXTENSION_ID}" >&2
   exit 1
 fi
 
@@ -107,6 +115,12 @@ esac
 
 rm -rf "$EXTENSION_DIR"
 mkdir -p "$EXTENSION_DIR" "$ARTIFACT_DIR"
+case "$(cd "$(dirname "$ARTIFACT_DIR")" && pwd)/$(basename "$ARTIFACT_DIR")" in
+  "${EXTENSION_DIR}"|"${EXTENSION_DIR}"/*)
+    echo "Artifact directory must be outside the extension staging directory: ${ARTIFACT_DIR}" >&2
+    exit 1
+    ;;
+esac
 
 MANIFEST_SOURCE="${SOURCE_DIR}/extension.json"
 MANIFEST_TARGET="${EXTENSION_DIR}/extension.json"

@@ -32,6 +32,7 @@ templates/extension-basic/ui/dist/
 # npm workspaces（扩展 ui 与 packages 的依赖）
 /node_modules/
 extensions/composite/*/ui/node_modules/
+extensions/tools/*/ui/node_modules/
 examples/*/ui/node_modules/
 packages/*/node_modules/
 
