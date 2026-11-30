@@ -44,6 +44,27 @@ export function panelConnection(): PanelConnection | null {
   return context ?? null;
 }
 
+/**
+ * 宿主给这个页面的连接事实（面板、以及面板用 `openApp` 打开的页签都算）。
+ *
+ * 页签的 `context` 是面板自己带过去的（`openApp({ context })`），所以这里只
+ * 校验「有没有连接字段」，不限制 surface——否则页签里的日志工作台认不出机器。
+ */
+export function hostConnection(): PanelConnection | null {
+  const context = params.context as PanelConnection | null | undefined;
+  if (!context) return null;
+  const hasConnection =
+    Boolean(context.sessionId) ||
+    (context.connectionId !== null && context.connectionId !== undefined);
+  return hasConnection ? context : null;
+}
+
+/** 直接用上下文还原目标：页签拿不到会话列表也能定位到那台机器。 */
+export function contextTarget(): ServerTarget | null {
+  const connection = hostConnection();
+  return connection ? targetFromContext(connection) : null;
+}
+
 /** 拿不到当前连接时的说明。 */
 export function noConnectionHint(): string {
   return params.surface === "panel"

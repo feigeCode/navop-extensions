@@ -5,6 +5,7 @@ import { params } from "./lib/navop";
 import { c, t } from "./lib/theme";
 import { Row } from "./lib/ui";
 import DockerPanel from "./pages/docker/App";
+import ContainerLogsPage from "./pages/docker/LogsPage";
 import KubernetesPanel from "./pages/kubernetes/App";
 import ResourcePanel from "./pages/resources/App";
 
@@ -31,8 +32,26 @@ const VolumesPage = () => <ResourcePanel kind="volumes" />;
 const NetworksPage = () => <ResourcePanel kind="networks" />;
 const ComposePage = () => <ResourcePanel kind="compose" />;
 
+/**
+ * 日志页签的路由：`logs:<容器 id>`。
+ *
+ * 面板「放大」时用它开全宽页签——宿主的页签按 (extensionId, route) 复用，
+ * 把容器 id 放进路由里，每个容器才有自己的一份日志。
+ */
+function logsRouteOf(value: string | null | undefined): string | null {
+  if (!value || !value.startsWith("logs:")) return null;
+  const containerId = value.slice("logs:".length).trim();
+  return containerId.length > 0 ? containerId : null;
+}
+
 export default function App() {
-  const route = signal<RouteId>(resolveRoute(params.surface === "panel" ? params.panel : params.route));
+  const surfaceRoute = params.surface === "panel" ? params.panel : params.route;
+  const logsContainer = params.surface === "panel" ? null : logsRouteOf(params.route);
+  const route = signal<RouteId>(resolveRoute(surfaceRoute));
+
+  if (logsContainer !== null) {
+    return <ContainerLogsPage containerId={logsContainer} />;
+  }
 
   return (
     <View

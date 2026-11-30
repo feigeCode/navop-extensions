@@ -2,7 +2,7 @@ import { append, bindProp, component, element, insert, prop, setup, text } from 
 import { cleanup, effect, host, mount, nativeModule, signal, token } from "nsh";
 
 //#region \0nsh-app
-setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.6\",\"build\":9,\"development\":true}");
+setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.7\",\"build\":10,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/navop.ts
@@ -32,6 +32,17 @@ function navopNative() {
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/api.ts
+/**
+* 打开一个扩展 app tab（跨 surface 导航）。目标 tab 按
+* (extensionId, route) 复用：已有同键 tab 只激活，不重放 context。
+*/
+async function openApp(options = {}) {
+	const payload = {};
+	if (options.extensionId) payload.extensionId = options.extensionId;
+	if (options.route) payload.route = options.route;
+	if (options.context) payload.context = options.context;
+	await navopNative().App.open(payload);
+}
 /** 列出宿主里的终端会话。 */
 async function listTerminals() {
 	return (await navopNative().Terminal.list())?.sessions ?? [];
@@ -284,6 +295,43 @@ function Button(props) {
 		insert(__nsh_hv13, () => props.label);
 		append(__nsh_hv12, __nsh_hv13);
 		return __nsh_hv12;
+	})();
+}
+/** 搜索框。`onChange` 拿到的是整串新值。 */
+function SearchField(props) {
+	return (() => {
+		const __nsh_hv14 = element("view");
+		bindProp(__nsh_hv14, "style", () => ({
+			flexDirection: "row",
+			alignItems: "center",
+			gap: 5,
+			height: 26,
+			width: props.width ?? 180,
+			paddingHorizontal: 8,
+			borderRadius: r.control,
+			backgroundColor: c.hover()
+		}));
+		const __nsh_hv15 = element("text");
+		bindProp(__nsh_hv15, "style", () => ({
+			fontSize: 11,
+			color: c.muted()
+		}));
+		const __nsh_hv16 = text("⌕");
+		append(__nsh_hv15, __nsh_hv16);
+		const __nsh_hv17 = element("input");
+		bindProp(__nsh_hv17, "value", () => props.value);
+		bindProp(__nsh_hv17, "placeholder", () => props.placeholder ?? "Filter…");
+		prop(__nsh_hv17, "onChange", (event) => props.onChange(typeof event === "string" ? event : event.value));
+		prop(__nsh_hv17, "style", {
+			flex: 1,
+			fontSize: 11.5,
+			paddingHorizontal: 0,
+			borderWidth: 0,
+			backgroundColor: "transparent"
+		});
+		append(__nsh_hv14, __nsh_hv15);
+		append(__nsh_hv14, __nsh_hv17);
+		return __nsh_hv14;
 	})();
 }
 /** 列表里的两行一行式条目：主标题 + 次要信息 + 右侧自由内容。 */
@@ -579,6 +627,22 @@ function panelConnection() {
 	if (params.surface !== "panel") return null;
 	return params.context ?? null;
 }
+/**
+* 宿主给这个页面的连接事实（面板、以及面板用 `openApp` 打开的页签都算）。
+*
+* 页签的 `context` 是面板自己带过去的（`openApp({ context })`），所以这里只
+* 校验「有没有连接字段」，不限制 surface——否则页签里的日志工作台认不出机器。
+*/
+function hostConnection() {
+	const context = params.context;
+	if (!context) return null;
+	return Boolean(context.sessionId) || context.connectionId !== null && context.connectionId !== void 0 ? context : null;
+}
+/** 直接用上下文还原目标：页签拿不到会话列表也能定位到那台机器。 */
+function contextTarget() {
+	const connection = hostConnection();
+	return connection ? targetFromContext(connection) : null;
+}
 /** 拿不到当前连接时的说明。 */
 function noConnectionHint() {
 	return params.surface === "panel" ? "当前终端还没有连上，连上后点重试即可。" : "请从服务器终端的侧栏打开这个面板。";
@@ -683,6 +747,382 @@ function nowClock() {
 }
 
 //#endregion
+//#region lib/logs.ts
+/** 首帧拉取的尾部行数。 */
+const LOG_TAIL_LINES = 200;
+/** 界面上保留的最大行数：长时间跟随也不吃满内存。 */
+const LOG_BUFFER_LIMIT = 5e3;
+/** 跟随刷新的间隔。 */
+const LOG_FOLLOW_MS = 1500;
+const TS_PREFIX = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s(.*)$/;
+/** 把 `docker logs --timestamps` 的输出拆成「时间戳 + 正文」。 */
+function parseLogLines(stdout) {
+	const lines = [];
+	for (const raw of stdout.split("\n")) {
+		if (raw.length === 0) continue;
+		const matched = TS_PREFIX.exec(raw);
+		lines.push(matched ? {
+			ts: matched[1] ?? "",
+			text: matched[2] ?? "",
+			raw
+		} : {
+			ts: "",
+			text: raw,
+			raw
+		});
+	}
+	return lines;
+}
+/** 首帧：末尾 N 行，带时间戳（后续增量要用它当游标）。 */
+function logTailCommand(containerId, tail = 200) {
+	return `docker logs --timestamps --tail ${tail} ${shellQuote(containerId)} 2>&1`;
+}
+/** 增量：只要 `since` 之后的新行。 */
+function logSinceCommand(containerId, since) {
+	return `docker logs --timestamps --since ${shellQuote(since)} ${shellQuote(containerId)} 2>&1`;
+}
+/** 最后一行的时间戳，也就是下一次增量的游标。 */
+function lastTimestamp(lines) {
+	for (let index = lines.length - 1; index >= 0; index -= 1) {
+		const line = lines[index];
+		if (line && line.ts.length > 0) return line.ts;
+	}
+	return "";
+}
+/**
+* 合并新批次：`--since` 会把游标那一行再吐一次，按原文去掉重复的首行；
+* 超过上限时从头部丢弃最旧的行。
+*/
+function mergeLogLines(previous, incoming, limit = LOG_BUFFER_LIMIT) {
+	const fresh = incoming.slice();
+	const last = previous[previous.length - 1];
+	const first = fresh[0];
+	if (last && first && first.raw === last.raw && first.ts === last.ts) fresh.shift();
+	const merged = previous.concat(fresh);
+	return merged.length > limit ? merged.slice(merged.length - limit) : merged;
+}
+/**
+* 本地终端会把命令本身回显进输出（`exec` 走用户 shell）；跟随轮询时这些回显
+* 不该被当成日志行反复追加。带时间戳的行一定是容器真正的日志。
+*/
+function isCommandEcho(line) {
+	return line.ts.length === 0 && line.raw.includes("docker logs --timestamps");
+}
+/** 关键字过滤（大小写不敏感），用于页签里的搜索。 */
+function filterLogLines(lines, needle) {
+	const query = needle.trim().toLowerCase();
+	if (query.length === 0) return lines;
+	return lines.filter((line) => line.text.toLowerCase().includes(query));
+}
+/**
+* 跟随器：首帧 + 增量 + 暂停/继续，面板和页签共用。
+*
+* 组件用 `start(() => ({server, containerId}))` 交给它轮询，组件卸载/关日志时
+* `stop()`。`following` 关掉只表示「界面不再自动滚到底」：新行照收，数量记在
+* `pending` 里，点「回到最新」清零并补一轮。
+*/
+function createLogTail(options = {}) {
+	const tail = options.tail ?? 200;
+	const intervalMs = options.intervalMs ?? 1500;
+	const lines = signal([]);
+	const following = signal(true);
+	const loading = signal(false);
+	const error = signal(null);
+	const pending = signal(0);
+	let cursor = "";
+	let seq = 0;
+	let busy = false;
+	let timer = null;
+	function stop() {
+		if (timer !== null) clearInterval(timer);
+		timer = null;
+	}
+	function reset() {
+		stop();
+		lines.set([]);
+		error.set(null);
+		pending.set(0);
+		loading.set(false);
+		cursor = "";
+		seq += 1;
+		busy = false;
+	}
+	async function pull(server, containerId) {
+		if (!server || !containerId || busy) return;
+		busy = true;
+		const mine = ++seq;
+		if (lines().length === 0) loading.set(true);
+		try {
+			const command = cursor ? logSinceCommand(containerId, cursor) : logTailCommand(containerId, tail);
+			const result = await runServerCommand(server, command);
+			if (mine !== seq) return;
+			const failure = commandFailure(result, "docker logs 失败");
+			if (failure !== null) {
+				error.set(failure);
+				return;
+			}
+			const incoming = parseLogLines(result.stdout).filter((line) => !isCommandEcho(line));
+			const merged = mergeLogLines(lines(), incoming);
+			const added = merged.length - lines().length;
+			cursor = lastTimestamp(merged) || cursor;
+			lines.set(merged);
+			error.set(null);
+			if (!following() && added > 0) pending.set(pending() + added);
+		} catch (failure) {
+			if (mine === seq) error.set(errorMessage(failure));
+		} finally {
+			if (mine === seq) {
+				loading.set(false);
+				busy = false;
+			}
+		}
+	}
+	function start(source) {
+		stop();
+		timer = setInterval(() => {
+			const now = source();
+			pull(now.server, now.containerId);
+		}, intervalMs);
+	}
+	/** 暂停/继续：继续时把新行数清零并立刻补一次。 */
+	function setFollowing(next, source) {
+		following.set(next);
+		pending.set(0);
+		if (next && source) {
+			const now = source();
+			pull(now.server, now.containerId);
+		}
+	}
+	return {
+		lines,
+		following,
+		loading,
+		error,
+		pending,
+		pull,
+		reset,
+		start,
+		stop,
+		setFollowing
+	};
+}
+
+//#endregion
+//#region components/log-console.tsx
+function LogConsole(props) {
+	const query = signal("");
+	const showTimestamps = signal(!props.compact);
+	let scroll = null;
+	const visible = () => filterLogLines(props.tail.lines(), query());
+	effect(() => {
+		props.tail.lines();
+		if (props.tail.following()) scroll?.scrollToEnd({ animated: false });
+	});
+	const header = () => component(Row, {
+		gap: 6,
+		get style() {
+			return {
+				paddingHorizontal: 12,
+				paddingVertical: 6,
+				flexShrink: 0,
+				alignItems: "center",
+				borderBottomWidth: 1,
+				borderBottomColor: c.line()
+			};
+		},
+		get children() {
+			return [
+				(() => {
+					const __nsh_hv0 = element("text");
+					bindProp(__nsh_hv0, "style", () => ({
+						...t.label,
+						flex: 1
+					}));
+					insert(__nsh_hv0, () => props.title ?? "容器日志");
+					return __nsh_hv0;
+				})(),
+				() => props.tail.pending() > 0 ? component(Button, {
+					get label() {
+						return `${props.tail.pending()} 条新日志`;
+					},
+					small: true,
+					tone: "primary",
+					onPress: () => {
+						props.tail.setFollowing(true);
+						scroll?.scrollToEnd({ animated: false });
+						props.onPull();
+					}
+				}) : null,
+				component(Button, {
+					get label() {
+						return props.tail.following() ? "暂停" : "继续";
+					},
+					small: true,
+					get tone() {
+						return props.tail.following() ? "ghost" : "primary";
+					},
+					onPress: () => {
+						props.tail.setFollowing(!props.tail.following());
+						props.onPull();
+					}
+				}),
+				() => props.compact ? null : component(Button, {
+					get label() {
+						return showTimestamps() ? "时间戳开" : "时间戳关";
+					},
+					small: true,
+					tone: "ghost",
+					onPress: () => showTimestamps.set(!showTimestamps())
+				}),
+				component(IconButton, {
+					glyph: "⟳",
+					label: "刷新日志",
+					get onPress() {
+						return props.onPull;
+					},
+					get disabled() {
+						return props.tail.loading();
+					}
+				}),
+				() => props.onExpand ? component(IconButton, {
+					glyph: "⤢",
+					label: "在页签中打开",
+					get onPress() {
+						return props.onExpand;
+					}
+				}) : null,
+				() => props.onClose ? component(IconButton, {
+					glyph: "×",
+					label: "关闭日志",
+					get onPress() {
+						return props.onClose;
+					}
+				}) : null
+			];
+		}
+	});
+	return (() => {
+		const __nsh_hv1 = element("view");
+		prop(__nsh_hv1, "style", {
+			flex: 1,
+			minHeight: 0,
+			flexDirection: "column"
+		});
+		insert(__nsh_hv1, [
+			() => header(),
+			() => props.compact ? null : component(Row, {
+				gap: 8,
+				style: {
+					paddingHorizontal: 12,
+					paddingVertical: 6,
+					flexShrink: 0,
+					alignItems: "center"
+				},
+				get children() {
+					return [
+						component(SearchField, {
+							get value() {
+								return query();
+							},
+							onChange: (value) => query.set(value),
+							placeholder: "过滤日志行…"
+						}),
+						(() => {
+							const __nsh_hv2 = element("text");
+							bindProp(__nsh_hv2, "style", () => t.meta);
+							insert(__nsh_hv2, () => query().trim().length > 0 ? `${visible().length} / ${props.tail.lines().length} 行` : `${props.tail.lines().length} 行（最多保留 ${LOG_BUFFER_LIMIT} 行）`);
+							return __nsh_hv2;
+						})(),
+						() => props.subtitle ? (() => {
+							const __nsh_hv3 = element("text");
+							bindProp(__nsh_hv3, "style", () => t.meta);
+							insert(__nsh_hv3, () => props.subtitle);
+							return __nsh_hv3;
+						})() : null
+					];
+				}
+			}),
+			() => props.tail.error() !== null ? (() => {
+				const __nsh_hv4 = element("text");
+				bindProp(__nsh_hv4, "style", () => ({
+					...t.meta,
+					color: c.danger(),
+					paddingHorizontal: 12,
+					paddingVertical: 4
+				}));
+				insert(__nsh_hv4, () => props.tail.error() ?? "");
+				return __nsh_hv4;
+			})() : null,
+			() => props.tail.loading() && props.tail.lines().length === 0 ? (() => {
+				const __nsh_hv5 = element("text");
+				bindProp(__nsh_hv5, "style", () => ({
+					...t.meta,
+					padding: 12
+				}));
+				const __nsh_hv6 = text("正在读取容器日志…");
+				append(__nsh_hv5, __nsh_hv6);
+				return __nsh_hv5;
+			})() : props.tail.lines().length === 0 ? (() => {
+				const __nsh_hv7 = element("text");
+				bindProp(__nsh_hv7, "style", () => ({
+					...t.meta,
+					padding: 12
+				}));
+				const __nsh_hv8 = text("这个容器还没有日志输出。");
+				append(__nsh_hv7, __nsh_hv8);
+				return __nsh_hv7;
+			})() : (() => {
+				const __nsh_hv9 = element("scroll");
+				prop(__nsh_hv9, "ref", (node) => {
+					scroll = node;
+				});
+				prop(__nsh_hv9, "style", {
+					flex: 1,
+					minHeight: 0
+				});
+				const __nsh_hv10 = element("view");
+				prop(__nsh_hv10, "style", {
+					flexDirection: "column",
+					paddingHorizontal: 12,
+					paddingVertical: 4
+				});
+				insert(__nsh_hv10, () => visible().map((line) => component(Row, {
+					gap: 6,
+					wrap: true,
+					style: { alignItems: "flex-start" },
+					get children() {
+						return [() => showTimestamps() && line.ts.length > 0 ? (() => {
+							const __nsh_hv11 = element("text");
+							bindProp(__nsh_hv11, "style", () => ({
+								...t.monoDim,
+								fontSize: 10.5
+							}));
+							insert(__nsh_hv11, () => shortTime(line.ts));
+							return __nsh_hv11;
+						})() : null, (() => {
+							const __nsh_hv12 = element("text");
+							bindProp(__nsh_hv12, "style", () => ({
+								...t.mono,
+								fontSize: 11
+							}));
+							insert(__nsh_hv12, () => line.text.length > 0 ? line.text : " ");
+							return __nsh_hv12;
+						})()];
+					}
+				})));
+				append(__nsh_hv9, __nsh_hv10);
+				return __nsh_hv9;
+			})()
+		]);
+		return __nsh_hv1;
+	})();
+}
+/** `2026-11-30T02:13:45.123456789Z` → `02:13:45`：面板里秒级够了，日期占宽。 */
+function shortTime(timestamp) {
+	return /T(\d{2}:\d{2}:\d{2})/.exec(timestamp)?.[1] ?? timestamp;
+}
+
+//#endregion
 //#region lib/panel.tsx
 function NoTarget(props) {
 	return component(Empty, {
@@ -747,9 +1187,8 @@ function PanelBody(props) {
 //#endregion
 //#region pages/docker/App.tsx
 const REFRESH_MS$1 = 5e3;
-const LOG_TAIL$1 = 200;
 /** 日志区高度，点：固定高度让标题行下的 Scroll 有确定的可用空间。 */
-const LOG_PANEL_HEIGHT$1 = 180;
+const LOG_PANEL_HEIGHT$1 = 240;
 /** `docker ps --format '{{json .}}'` 每行一个 JSON 对象；坏行跳过而不是整页失败。 */
 function parseContainers(stdout) {
 	const rows = [];
@@ -783,9 +1222,6 @@ function dockerListCommand(all) {
 function dockerActionCommand(action, id) {
 	return `docker ${action} ${shellQuote(id)}`;
 }
-function dockerLogsCommand(id) {
-	return `docker logs --tail ${LOG_TAIL$1} ${shellQuote(id)} 2>&1`;
-}
 function DockerPanel() {
 	const current = signal(null);
 	const rows = signal([]);
@@ -797,8 +1233,8 @@ function DockerPanel() {
 	const updatedAt = signal("");
 	const autoRefresh = signal(false);
 	const selectedId = signal(null);
-	const logs = signal("");
-	const logsLoading = signal(false);
+	const selectedName = signal("");
+	const tail = createLogTail();
 	const pendingAction = signal(null);
 	const actionBusy = signal(false);
 	let seq = 0;
@@ -849,23 +1285,30 @@ function DockerPanel() {
 			loading.set(false);
 		}
 	}
-	async function loadLogs(containerId) {
-		const server = current();
-		if (!server) return;
-		logsLoading.set(true);
-		try {
-			const result = await runServerCommand(server, dockerLogsCommand(containerId));
-			logs.set(result.stdout || result.stderr || "（这个容器还没有日志输出）");
-		} catch (failure) {
-			logs.set(errorMessage(failure));
-		} finally {
-			logsLoading.set(false);
-		}
-	}
 	async function openLogs(row) {
+		tail.reset();
 		selectedId.set(row.id);
-		logs.set("");
-		await loadLogs(row.id);
+		selectedName.set(row.name);
+		await tail.pull(current(), row.id);
+	}
+	function closeLogs() {
+		tail.stop();
+		tail.reset();
+		selectedId.set(null);
+		selectedName.set("");
+	}
+	/** 面板太窄时把日志丢到全宽页签：同一台机器、同一个容器。 */
+	function expandLogs() {
+		const id = selectedId();
+		if (id === null) return;
+		openApp({
+			route: `logs:${id}`,
+			context: {
+				...hostConnection() ?? {},
+				containerId: id,
+				containerName: selectedName()
+			}
+		});
 	}
 	async function runAction() {
 		const pending = pendingAction();
@@ -887,6 +1330,14 @@ function DockerPanel() {
 			actionBusy.set(false);
 		}
 	}
+	effect(() => {
+		if (selectedId() === null) return;
+		tail.start(() => ({
+			server: current(),
+			containerId: selectedId()
+		}));
+		cleanup(() => tail.stop());
+	});
 	effect(() => {
 		if (!autoRefresh()) return;
 		const timer = setInterval(() => void load(), REFRESH_MS$1);
@@ -1153,59 +1604,16 @@ function DockerPanel() {
 					borderTopColor: c.line(),
 					flexDirection: "column"
 				}));
-				insert(__nsh_hv10, [component(Row, {
-					style: {
-						paddingHorizontal: 12,
-						paddingTop: 6,
-						justifyContent: "space-between"
+				insert(__nsh_hv10, component(LogConsole, {
+					compact: true,
+					tail,
+					get title() {
+						return `容器日志 · ${selectedName() || selectedId() || ""}`;
 					},
-					get children() {
-						return [(() => {
-							const __nsh_hv11 = element("text");
-							bindProp(__nsh_hv11, "style", () => ({
-								...t.label,
-								flex: 1
-							}));
-							insert(__nsh_hv11, () => `容器日志（末尾 ${LOG_TAIL$1} 行${logsLoading() ? " · 刷新中…" : ""}）`);
-							return __nsh_hv11;
-						})(), component(Row, {
-							gap: 4,
-							get children() {
-								return [component(IconButton, {
-									glyph: "⟳",
-									label: "刷新日志",
-									onPress: () => {
-										const id = selectedId();
-										if (id !== null) loadLogs(id);
-									},
-									get disabled() {
-										return logsLoading();
-									}
-								}), component(IconButton, {
-									glyph: "×",
-									label: "关闭日志",
-									onPress: () => selectedId.set(null)
-								})];
-							}
-						})];
-					}
-				}), () => logsLoading() && logs().length === 0 ? component(Loading, { label: "正在读取容器日志…" }) : (() => {
-					const __nsh_hv12 = element("scroll");
-					prop(__nsh_hv12, "style", {
-						flex: 1,
-						minHeight: 0
-					});
-					const __nsh_hv13 = element("text");
-					bindProp(__nsh_hv13, "style", () => ({
-						...t.mono,
-						fontSize: 11,
-						color: c.text(),
-						paddingHorizontal: 12
-					}));
-					insert(__nsh_hv13, () => logs());
-					append(__nsh_hv12, __nsh_hv13);
-					return __nsh_hv12;
-				})()]);
+					onPull: () => void tail.pull(current(), selectedId()),
+					onExpand: expandLogs,
+					onClose: closeLogs
+				}));
 				return __nsh_hv10;
 			})() : null,
 			component(PanelFooter, {
@@ -1218,6 +1626,78 @@ function DockerPanel() {
 			})
 		];
 	} });
+}
+
+//#endregion
+//#region pages/docker/LogsPage.tsx
+/** 页签首帧多拉一些：全宽视图就是用来翻历史的。 */
+const PAGE_TAIL_LINES = 1e3;
+function ContainerLogsPage(props) {
+	const target = signal(null);
+	const loading = signal(true);
+	const tail = createLogTail({ tail: PAGE_TAIL_LINES });
+	const name = params.context?.containerName ?? "";
+	async function resolve() {
+		loading.set(true);
+		const resolved = contextTarget() ?? await currentServerTarget();
+		target.set(resolved);
+		loading.set(false);
+		if (!resolved) return;
+		tail.reset();
+		await tail.pull(resolved, props.containerId);
+		tail.start(() => ({
+			server: resolved,
+			containerId: props.containerId
+		}));
+	}
+	effect(() => {
+		cleanup(() => tail.stop());
+	});
+	resolve();
+	if (target() === null) return loading() ? component(PanelBody, { get children() {
+		return component(Loading, { label: "正在连接终端…" });
+	} }) : component(PanelBody, { get children() {
+		return component(NoTarget, {
+			get hint() {
+				return noConnectionHint();
+			},
+			onRetry: () => void resolve()
+		});
+	} });
+	return (() => {
+		const __nsh_hv0 = element("view");
+		bindProp(__nsh_hv0, "style", () => ({
+			flex: 1,
+			minHeight: 0,
+			minWidth: 0,
+			flexDirection: "column",
+			backgroundColor: c.bg()
+		}));
+		const __nsh_hv1 = element("view");
+		bindProp(__nsh_hv1, "style", () => ({
+			flexShrink: 0,
+			paddingHorizontal: 12,
+			paddingVertical: 6,
+			borderTopWidth: 1,
+			borderTopColor: c.line()
+		}));
+		const __nsh_hv2 = element("text");
+		bindProp(__nsh_hv2, "style", () => t.meta);
+		insert(__nsh_hv2, `实时跟随（${LOG_FOLLOW_MS / 1e3}s）· 首帧 ${PAGE_TAIL_LINES} 行 · 暂停后不再自动滚动`);
+		append(__nsh_hv1, __nsh_hv2);
+		append(__nsh_hv0, __nsh_hv1);
+		insert(__nsh_hv0, component(LogConsole, {
+			tail,
+			get title() {
+				return `容器日志 · ${name || props.containerId}`;
+			},
+			get subtitle() {
+				return target()?.label ? `来源 ${target()?.label}` : "";
+			},
+			onPull: () => void tail.pull(target(), props.containerId)
+		}), __nsh_hv1);
+		return __nsh_hv0;
+	})();
 }
 
 //#endregion
@@ -1957,8 +2437,22 @@ const ImagesPage = () => component(ResourcePanel, { kind: "images" });
 const VolumesPage = () => component(ResourcePanel, { kind: "volumes" });
 const NetworksPage = () => component(ResourcePanel, { kind: "networks" });
 const ComposePage = () => component(ResourcePanel, { kind: "compose" });
+/**
+* 日志页签的路由：`logs:<容器 id>`。
+*
+* 面板「放大」时用它开全宽页签——宿主的页签按 (extensionId, route) 复用，
+* 把容器 id 放进路由里，每个容器才有自己的一份日志。
+*/
+function logsRouteOf(value) {
+	if (!value || !value.startsWith("logs:")) return null;
+	const containerId = value.slice(5).trim();
+	return containerId.length > 0 ? containerId : null;
+}
 function App() {
-	const route = signal(resolveRoute(params.surface === "panel" ? params.panel : params.route));
+	const surfaceRoute = params.surface === "panel" ? params.panel : params.route;
+	const logsContainer = params.surface === "panel" ? null : logsRouteOf(params.route);
+	const route = signal(resolveRoute(surfaceRoute));
+	if (logsContainer !== null) return component(ContainerLogsPage, { containerId: logsContainer });
 	return (() => {
 		const __nsh_hv0 = element("view");
 		bindProp(__nsh_hv0, "style", () => ({

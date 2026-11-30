@@ -4,10 +4,19 @@ import { expect, open, test } from "nsh/test";
 import { TEST_PARAMS, hostHandlers } from "./lib/test-host";
 import { commandFailure, pickSession, toTarget } from "./lib/server";
 import {
+  filterLogLines,
+  isCommandEcho,
+  lastTimestamp,
+  logSinceCommand,
+  logTailCommand,
+  mergeLogLines,
+  parseLogLines,
+} from "./lib/logs";
+import { shortTime } from "./components/log-console";
+import {
   containerStateTone,
   dockerActionCommand,
   dockerListCommand,
-  dockerLogsCommand,
   parseContainers,
 } from "./pages/docker/App";
 import {
@@ -44,6 +53,27 @@ test("一个面板内可切换 Docker / Kubernetes 页签", async () => {
   app.dispose();
 });
 
+test("logs:<id> 路由打开全宽日志视图，工具条上有暂停/放大控制", async () => {
+  const app = await openApp({
+    ...TEST_PARAMS,
+    surface: "tab",
+    route: "logs:abc123",
+    context: {
+      sessionId: "s1",
+      connectionKind: "Ssh",
+      label: "prod",
+      containerId: "abc123",
+      containerName: "web",
+    },
+  });
+  await app.waitFor("text:容器日志 · web");
+  expect(app.shows("label:暂停")).toBe(true);
+  expect(app.shows("label:刷新日志")).toBe(true);
+  expect(app.shows("label:时间戳开")).toBe(true);
+  // 页签里不该出现「页签」切栏：这是一个专注看日志的页面。
+  app.dispose();
+});
+
 test("tab 形态按 route 切换 Docker / Kubernetes", async () => {
   const app = await openApp({ ...TEST_PARAMS, route: "docker" });
   await app.waitFor("text:服务器容器");
@@ -74,11 +104,57 @@ test("docker ps 的逐行 JSON 被解析成容器行，坏行跳过", () => {
   expect(containerStateTone(rows[1].state)).toBe("danger");
 });
 
-test("docker 命令拼装含 -a、日志 tail 与动作", () => {
+test("docker 命令拼装含 -a 与动作", () => {
   expect(dockerListCommand(true)).toBe("docker ps -a --format '{{json .}}'");
   expect(dockerListCommand(false)).toBe("docker ps --format '{{json .}}'");
   expect(dockerActionCommand("stop", "abc123")).toBe("docker stop 'abc123'");
-  expect(dockerLogsCommand("abc123")).toBe("docker logs --tail 200 'abc123' 2>&1");
+});
+
+test("日志命令带时间戳：首帧取尾部，增量只取 since 之后", () => {
+  expect(logTailCommand("abc123")).toBe("docker logs --timestamps --tail 200 'abc123' 2>&1");
+  expect(logTailCommand("abc123", 1000)).toBe("docker logs --timestamps --tail 1000 'abc123' 2>&1");
+  expect(logSinceCommand("abc123", "2026-11-30T02:13:45.123456789Z")).toBe(
+    "docker logs --timestamps --since '2026-11-30T02:13:45.123456789Z' 'abc123' 2>&1",
+  );
+});
+
+test("日志行按时间戳前缀拆分，非时间戳行原样保留", () => {
+  const lines = parseLogLines(
+    "2026-11-30T02:13:45.123456789Z listening on :8080\nError response from daemon: boom\n",
+  );
+  expect(lines.length).toBe(2);
+  expect(lines[0].ts).toBe("2026-11-30T02:13:45.123456789Z");
+  expect(lines[0].text).toBe("listening on :8080");
+  expect(lines[1].ts).toBe("");
+  expect(lines[1].text).toBe("Error response from daemon: boom");
+  expect(lastTimestamp(lines)).toBe("2026-11-30T02:13:45.123456789Z");
+});
+
+test("增量合并丢掉 --since 重复吐出的边界行，并按上限裁掉最旧的行", () => {
+  const first = parseLogLines("2026-11-30T02:13:45.000000001Z a\n2026-11-30T02:13:46.000000001Z b\n");
+  const next = parseLogLines(
+    "2026-11-30T02:13:46.000000001Z b\n2026-11-30T02:13:47.000000001Z c\n",
+  );
+  const merged = mergeLogLines(first, next);
+  expect(merged.map((line) => line.text)).toEqual(["a", "b", "c"]);
+  expect(mergeLogLines(merged, [], 2).map((line) => line.text)).toEqual(["b", "c"]);
+});
+
+test("日志过滤大小写不敏感，空查询原样返回", () => {
+  const lines = parseLogLines("2026-11-30T02:13:45.000000001Z GET /Health\n");
+  expect(filterLogLines(lines, "  ").length).toBe(1);
+  expect(filterLogLines(lines, "health").length).toBe(1);
+  expect(filterLogLines(lines, "missing").length).toBe(0);
+  expect(shortTime("2026-11-30T02:13:45.123456789Z")).toBe("02:13:45");
+});
+
+test("本地终端的命令回显不会被当成日志行", () => {
+  const lines = parseLogLines(
+    "$ docker logs --timestamps --since '2026-11-30T02:13:45Z' 'abc' 2>&1\n2026-11-30T02:13:46.000000001Z real line\n",
+  );
+  expect(lines.length).toBe(2);
+  expect(isCommandEcho(lines[0])).toBe(true);
+  expect(isCommandEcho(lines[1])).toBe(false);
 });
 
 test("kubectl 命令带命名空间与 tail", () => {

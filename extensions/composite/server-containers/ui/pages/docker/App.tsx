@@ -22,12 +22,16 @@ import { errorMessage } from "../../lib/format";
 import {
   commandFailure,
   currentServerTarget,
+  hostConnection,
   noConnectionHint,
   nowClock,
   runServerCommand,
   shellQuote,
   type ServerTarget,
 } from "../../lib/server";
+import { createLogTail } from "../../lib/logs";
+import { openApp } from "../../lib/navop";
+import { LogConsole } from "../../components/log-console";
 import { NoTarget, PanelBody, PanelFooter } from "../../lib/panel";
 
 export type DockerContainer = {
@@ -40,9 +44,8 @@ export type DockerContainer = {
 };
 
 const REFRESH_MS = 5000;
-const LOG_TAIL = 200;
 /** 日志区高度，点：固定高度让标题行下的 Scroll 有确定的可用空间。 */
-const LOG_PANEL_HEIGHT = 180;
+const LOG_PANEL_HEIGHT = 240;
 
 /** `docker ps --format '{{json .}}'` 每行一个 JSON 对象；坏行跳过而不是整页失败。 */
 export function parseContainers(stdout: string): DockerContainer[] {
@@ -83,10 +86,6 @@ export function dockerActionCommand(action: string, id: string): string {
   return `docker ${action} ${shellQuote(id)}`;
 }
 
-export function dockerLogsCommand(id: string): string {
-  return `docker logs --tail ${LOG_TAIL} ${shellQuote(id)} 2>&1`;
-}
-
 export default function DockerPanel() {
   // 面板只跟随打开它的终端：这里存的就是宿主给的当前连接，没有切换入口。
   const current = signal<ServerTarget | null>(null);
@@ -99,8 +98,9 @@ export default function DockerPanel() {
   const updatedAt = signal("");
   const autoRefresh = signal(false);
   const selectedId = signal<string | null>(null);
-  const logs = signal("");
-  const logsLoading = signal(false);
+  const selectedName = signal("");
+  // 日志跟随：面板常驻轮询新行，切容器/关日志时 reset。
+  const tail = createLogTail();
   const pendingAction = signal<{ action: string; id: string; name: string } | null>(null);
   const actionBusy = signal(false);
   let seq = 0;
@@ -158,26 +158,33 @@ export default function DockerPanel() {
     }
   }
 
-  // 读一次日志正文。打开与刷新共用：刷新时保留上一次的正文，
-  // 正文区域不会闪成空屏，失败也只在正文里替换成错误信息。
-  async function loadLogs(containerId: string) {
-    const server = current();
-    if (!server) return;
-    logsLoading.set(true);
-    try {
-      const result = await runServerCommand(server, dockerLogsCommand(containerId));
-      logs.set(result.stdout || result.stderr || "（这个容器还没有日志输出）");
-    } catch (failure) {
-      logs.set(errorMessage(failure));
-    } finally {
-      logsLoading.set(false);
-    }
+  // 打开一个容器的日志：先清空旧正文，再拉首帧；后续增量由下面的 effect 轮询。
+  async function openLogs(row: DockerContainer) {
+    tail.reset();
+    selectedId.set(row.id);
+    selectedName.set(row.name);
+    await tail.pull(current(), row.id);
   }
 
-  async function openLogs(row: DockerContainer) {
-    selectedId.set(row.id);
-    logs.set("");
-    await loadLogs(row.id);
+  function closeLogs() {
+    tail.stop();
+    tail.reset();
+    selectedId.set(null);
+    selectedName.set("");
+  }
+
+  /** 面板太窄时把日志丢到全宽页签：同一台机器、同一个容器。 */
+  function expandLogs() {
+    const id = selectedId();
+    if (id === null) return;
+    void openApp({
+      route: `logs:${id}`,
+      context: {
+        ...(hostConnection() ?? {}),
+        containerId: id,
+        containerName: selectedName(),
+      },
+    });
   }
 
   async function runAction() {
@@ -201,6 +208,12 @@ export default function DockerPanel() {
       actionBusy.set(false);
     }
   }
+
+  effect(() => {
+    if (selectedId() === null) return;
+    tail.start(() => ({ server: current(), containerId: selectedId() }));
+    cleanup(() => tail.stop());
+  });
 
   effect(() => {
     if (!autoRefresh()) return;
@@ -365,32 +378,14 @@ export default function DockerPanel() {
             flexDirection: "column",
           }}
         >
-          <Row style={{ paddingHorizontal: 12, paddingTop: 6, justifyContent: "space-between" }}>
-            <Text style={{ ...t.label, flex: 1 }}>
-              {`容器日志（末尾 ${LOG_TAIL} 行${logsLoading() ? " · 刷新中…" : ""}）`}
-            </Text>
-            <Row gap={4}>
-              <IconButton
-                glyph="⟳"
-                label="刷新日志"
-                onPress={() => {
-                  const id = selectedId();
-                  if (id !== null) void loadLogs(id);
-                }}
-                disabled={logsLoading()}
-              />
-              <IconButton glyph="×" label="关闭日志" onPress={() => selectedId.set(null)} />
-            </Row>
-          </Row>
-          {logsLoading() && logs().length === 0 ? (
-            <Loading label="正在读取容器日志…" />
-          ) : (
-            <Scroll style={{ flex: 1, minHeight: 0 }}>
-              <Text style={{ ...t.mono, fontSize: 11, color: c.text(), paddingHorizontal: 12 }}>
-                {logs()}
-              </Text>
-            </Scroll>
-          )}
+          <LogConsole
+            compact
+            tail={tail}
+            title={`容器日志 · ${selectedName() || selectedId() || ""}`}
+            onPull={() => void tail.pull(current(), selectedId())}
+            onExpand={expandLogs}
+            onClose={closeLogs}
+          />
         </View>
       ) : null}
 
