@@ -24,7 +24,9 @@
     "extension": "1.0",
     "shell": "1.0"
   },
-  "permissions": [],
+  "permissions": [
+    "shell:exec"
+  ],
   "contributes": {
     "shellApp": {
       "title": "OTP 验证码",

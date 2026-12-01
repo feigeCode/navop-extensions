@@ -24,6 +24,7 @@
     "shell": "1.0"
   },
   "permissions": [
+    "shell:exec",
     "fs:read:/etc",
     "fs:write:/etc",
     "fs:read:%SYSTEMROOT%\\System32\\drivers\\etc\\hosts",
