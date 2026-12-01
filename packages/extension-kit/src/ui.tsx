@@ -561,11 +561,9 @@ export function Toolbar(props: {
   );
 }
 
-/** 图标按钮：单字形，无描边，hover 出底色。用于刷新/关闭这类高频小操作。
- * 需要非字形的图标时传 children（例如 [`MaximizeGlyph`]），此时 glyph 可省。 */
+/** 图标按钮：单字形，无描边，hover 出底色。用于刷新/关闭这类高频小操作。 */
 export function IconButton(props: {
-  glyph?: string;
-  children?: JSX.Element;
+  glyph: string;
   label?: string;
   onPress?: () => void;
   disabled?: Maybe<boolean>;
@@ -577,7 +575,7 @@ export function IconButton(props: {
     <View
       role="button"
       onPress={pick(props.disabled ?? false) ? undefined : props.onPress}
-      accessibilityLabel={props.label ?? props.glyph ?? ""}
+      accessibilityLabel={props.label ?? props.glyph}
       hoverStyle={{ backgroundColor: c.hover() }}
       activeStyle={{ backgroundColor: c.sidebarActive() }}
       style={{
@@ -592,51 +590,14 @@ export function IconButton(props: {
         opacity: pick(props.disabled ?? false) ? 0.4 : 1,
       }}
     >
-      {props.children ?? (
-        <Text
-          style={{
-            fontSize: 13,
-            fontWeight: "500",
-            color: danger ? c.danger() : c.text(),
-          }}
-        >
-          {props.glyph}
-        </Text>
-      )}
-    </View>
-  );
-}
-
-/** 「放大到整块区域」的图标：两角向外的箭头，和宿主面板标题栏的放大图标
- * 同形（lucide 的 maximize-2）。用两个绝对定位的字形拼出来，颜色跟随正文，
- * 深浅主题都不需要另配一套图。 */
-export function MaximizeGlyph(props: { color?: Maybe<string>; size?: number }) {
-  const size = props.size ?? 13;
-  return (
-    <View style={{ width: size, height: size, position: "relative" }}>
       <Text
         style={{
-          position: "absolute",
-          top: -3,
-          right: -2,
-          fontSize: 10,
-          fontWeight: "600",
-          color: pick(props.color ?? c.text()),
+          fontSize: 13,
+          fontWeight: "500",
+          color: danger ? c.danger() : c.text(),
         }}
       >
-        ↗
-      </Text>
-      <Text
-        style={{
-          position: "absolute",
-          bottom: -3,
-          left: -2,
-          fontSize: 10,
-          fontWeight: "600",
-          color: pick(props.color ?? c.text()),
-        }}
-      >
-        ↙
+        {props.glyph}
       </Text>
     </View>
   );
