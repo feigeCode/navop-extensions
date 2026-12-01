@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "id": "com.navop.hosts-editor",
+  "name": "Hosts 编辑器",
+  "version": "0.1.0",
+  "publisher": "Navop",
+  "license": "Apache-2.0",
+  "description": "Static nsh hosts editor for macOS, Linux, and Windows with parsed entries, comments, conflict checks, re-read and save confirmations, atomic replacement, and permission diagnostics. 跨平台静态 Hosts 编辑器，仅读写 macOS/Linux 的 /etc/hosts 与 Windows 系统目录中的 hosts 文件，支持注释与冲突检查、二次确认、原子替换及权限错误提示。",
+  "categories": [
+    "developer-tools"
+  ],
+  "keywords": [
+    "hosts",
+    "dns",
+    "network",
+    "etc"
+  ],
+  "engines": {
+    "onetcli": ">=1.2.3",
+    "nsh": "0.3.0"
+  },
+  "api": {
+    "extension": "1.0",
+    "shell": "1.0"
+  },
+  "permissions": [
+    "shell:exec",
+    "fs:read:/etc",
+    "fs:write:/etc",
+    "fs:read:%SYSTEMROOT%\\System32\\drivers\\etc\\hosts",
+    "fs:write:%SYSTEMROOT%\\System32\\drivers\\etc\\hosts"
+  ],
+  "contributes": {
+    "shellApp": {
+      "title": "Hosts 编辑器",
+      "description": "macOS、Linux 与 Windows 系统 Hosts 文件编辑器",
+      "entry": "ui/dist/bundle.js",
+      "category": "developer-tools",
+      "keywords": [
+        "hosts",
+        "dns",
+        "network",
+        "etc"
+      ],
+      "backends": {},
+      "modules": [
+        "log"
+      ]
+    }
+  }
+}

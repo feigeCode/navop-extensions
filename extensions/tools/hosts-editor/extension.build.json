@@ -1,0 +1,13 @@
+{
+  "id": "hosts-editor",
+  "kind": "composite",
+  "language": "static",
+  "package": "hosts-editor",
+  "path": "extensions/tools/hosts-editor",
+  "targets": [
+    "universal"
+  ],
+  "releaseTagPrefix": "hosts-editor-v",
+  "r2Prefix": "extensions/hosts-editor",
+  "published": false
+}

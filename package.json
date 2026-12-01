@@ -15,6 +15,7 @@
   "scripts": {
     "create": "node scripts/create-extension.mjs",
     "lint:manifests": "node packages/navop-extension-types/scripts/check-manifests.mjs",
+    "sync:marketplace": "node scripts/sync-marketplace.mjs",
     "create:offline": "bash scripts/create-extension-offline.sh",
     "pack:offline": "bash scripts/pack-offline.sh"
   },

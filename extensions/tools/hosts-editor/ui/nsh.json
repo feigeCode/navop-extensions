@@ -1,0 +1,19 @@
+{
+  "name": "Hosts 编辑器",
+  "id": "com.navop.hosts-editor",
+  "version": "0.1.0",
+  "build": 1,
+  "capabilities": {
+    "host": true,
+    "fs": {
+      "read": [
+        "/etc",
+        "%SYSTEMROOT%\\System32\\drivers\\etc\\hosts"
+      ],
+      "write": [
+        "/etc",
+        "%SYSTEMROOT%\\System32\\drivers\\etc\\hosts"
+      ]
+    }
+  }
+}

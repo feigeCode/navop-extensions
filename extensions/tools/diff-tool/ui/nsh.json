@@ -1,0 +1,10 @@
+{
+  "name": "文本对比",
+  "id": "com.navop.diff-tool",
+  "version": "0.1.0",
+  "build": 1,
+  "capabilities": {
+    "host": true,
+    "clipboard": true
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "com.navop.diff-tool",
+  "name": "文本对比",
+  "version": "0.1.0",
+  "publisher": "Navop",
+  "license": "Apache-2.0",
+  "description": "Static nsh text comparison tool with side-by-side and unified diffs, patch export, line ending and whitespace controls, and local-only processing. 静态文本对比工具，支持并排与统一差异视图、补丁导出、换行及空白选项，全部内容仅在本机处理。",
+  "categories": [
+    "developer-tools"
+  ],
+  "keywords": [
+    "diff",
+    "text",
+    "patch",
+    "compare"
+  ],
+  "engines": {
+    "onetcli": ">=1.2.3",
+    "nsh": "0.3.0"
+  },
+  "api": {
+    "extension": "1.0",
+    "shell": "1.0"
+  },
+  "permissions": [
+    "shell:exec"
+  ],
+  "contributes": {
+    "shellApp": {
+      "title": "文本对比",
+      "description": "独立文本对比工具",
+      "entry": "ui/dist/bundle.js",
+      "category": "developer-tools",
+      "keywords": [
+        "diff",
+        "text",
+        "patch",
+        "compare"
+      ],
+      "backends": {},
+      "modules": [
+        "log"
+      ]
+    }
+  }
+}
