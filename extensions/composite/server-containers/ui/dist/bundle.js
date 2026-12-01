@@ -2,7 +2,7 @@ import { append, bindProp, component, element, insert, prop, setup, spread, text
 import { PanResponder, cleanup, effect, host, mount, nativeModule, signal, token } from "nsh";
 
 //#region \0nsh-app
-setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.12\",\"build\":14,\"development\":true}");
+setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.13\",\"build\":15,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/navop.ts
@@ -332,13 +332,16 @@ function SearchField(props) {
 		bindProp(__nsh_hv17, "value", () => props.value);
 		bindProp(__nsh_hv17, "placeholder", () => props.placeholder ?? "Filter…");
 		prop(__nsh_hv17, "onChange", (event) => props.onChange(typeof event === "string" ? event : event.value));
-		prop(__nsh_hv17, "style", {
+		bindProp(__nsh_hv17, "style", () => ({
 			flex: 1,
 			fontSize: 11.5,
+			color: c.text(),
+			placeholderColor: c.muted(),
+			caretColor: c.text(),
 			paddingHorizontal: 0,
 			borderWidth: 0,
 			backgroundColor: "transparent"
-		});
+		}));
 		append(__nsh_hv14, __nsh_hv15);
 		append(__nsh_hv14, __nsh_hv17);
 		return __nsh_hv14;

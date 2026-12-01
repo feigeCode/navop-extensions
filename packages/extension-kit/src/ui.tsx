@@ -262,7 +262,18 @@ export function SearchField(props: {
         value={props.value}
         placeholder={props.placeholder ?? "Filter…"}
         onChange={(event: string | { value: string }) => props.onChange(typeof event === "string" ? event : event.value)}
-        style={{ flex: 1, fontSize: 11.5, paddingHorizontal: 0, borderWidth: 0, backgroundColor: "transparent" }}
+        style={{
+          flex: 1,
+          fontSize: 11.5,
+          // 宿主主题的默认输入色在扩展自己的深色面板上几乎看不见：
+          // 文字、占位符、光标都显式取自扩展主题。
+          color: c.text(),
+          placeholderColor: c.muted(),
+          caretColor: c.text(),
+          paddingHorizontal: 0,
+          borderWidth: 0,
+          backgroundColor: "transparent",
+        }}
       />
     </View>
   );
