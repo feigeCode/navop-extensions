@@ -65,8 +65,12 @@ export async function openApp(options: OpenAppOptions = {}): Promise<void> {
  * 只有从侧栏打开的面板（`params.surface === "panel"`）有效，页签里的页面
  * 没有“可放大的容器”，宿主返回 `{ ok: false }`（这里忽略返回值）。
  */
-export async function maximizePanel(): Promise<void> {
-  await navopNative().App.maximize();
+/** 面板原地放大 / 还原，返回**切换后**是否处于放大态（页面据此换图标）。
+ * 宿主标题栏上的那个按钮也能切同一个状态，但它不经过页面，页面自己
+ * 只在点击这里时同步。 */
+export async function maximizePanel(): Promise<boolean> {
+  const result = await navopNative().App.maximize();
+  return result.maximized;
 }
 
 // -- navop.terminal --

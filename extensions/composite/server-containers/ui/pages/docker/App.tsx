@@ -103,6 +103,8 @@ export default function DockerPanel() {
   const tail = createLogTail();
   // 日志面板的高度跟着分隔条拖拽走：往上抬看更多行，往下压把列表露出来。
   const logHeight = signal(LOG_PANEL_INITIAL_HEIGHT);
+  /** 面板里的日志是否已经原地放大（决定放大按钮的箭头方向）。 */
+  const logExpanded = signal(false);
   const logDragOrigin = { current: LOG_PANEL_INITIAL_HEIGHT };
   const logResize = PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -194,7 +196,7 @@ export default function DockerPanel() {
     const id = selectedId();
     if (id === null) return;
     if (params.surface === "panel") {
-      void maximizePanel();
+      void maximizePanel().then((maximized) => logExpanded.set(maximized));
       return;
     }
     void openApp({
@@ -416,6 +418,7 @@ export default function DockerPanel() {
             title={`容器日志 · ${selectedName() || selectedId() || ""}`}
             onPull={() => void tail.pull(current(), selectedId())}
             onExpand={expandLogs}
+            expanded={logExpanded()}
             expandLabel={params.surface === "panel" ? "放大面板" : "在页签中打开"}
             onClose={closeLogs}
           />
