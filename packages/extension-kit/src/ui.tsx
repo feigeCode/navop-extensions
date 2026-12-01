@@ -238,6 +238,49 @@ export function Button(props: {
 }
 
 /** 搜索框。`onChange` 拿到的是整串新值。 */
+/** 「放大到整块区域」的图标：大小 12，形状对齐宿主标题栏用的 lucide
+ * maximize-2 —— 两个角括号朝外，中间一条斜线。用 View 拼出来，颜色跟随
+ * 正文，深浅主题都不用另配图。 */
+export function MaximizeGlyph(props: { color?: Maybe<string>; size?: number }) {
+  const size = props.size ?? 12;
+  const thickness = 1.6;
+  const arm = Math.round(size * 0.34);
+  const color = pick(props.color ?? c.text());
+  const bar = (style: ViewStyle) => (
+    <View
+      style={{
+        position: "absolute",
+        backgroundColor: color,
+        borderRadius: thickness / 2,
+        ...style,
+      }}
+    />
+  );
+  return (
+    <View style={{ width: size, height: size, position: "relative" }}>
+      {/* 右上角括号 */}
+      {bar({ top: 0, right: 0, width: arm, height: thickness })}
+      {bar({ top: 0, right: 0, width: thickness, height: arm })}
+      {/* 左下角括号 */}
+      {bar({ bottom: 0, left: 0, width: arm, height: thickness })}
+      {bar({ bottom: 0, left: 0, width: thickness, height: arm })}
+      {/* 连接两个角的斜线 */}
+      <View
+        style={{
+          position: "absolute",
+          left: size * 0.18,
+          top: size * 0.5 - thickness / 2,
+          width: size * 0.64,
+          height: thickness,
+          borderRadius: thickness / 2,
+          backgroundColor: color,
+          transform: "rotate(45deg)",
+        }}
+      />
+    </View>
+  );
+}
+
 export function SearchField(props: {
   value: string;
   onChange: (value: string) => void;
@@ -563,7 +606,10 @@ export function Toolbar(props: {
 
 /** 图标按钮：单字形，无描边，hover 出底色。用于刷新/关闭这类高频小操作。 */
 export function IconButton(props: {
-  glyph: string;
+  /** 单字形图标；传 children 时可以不传。 */
+  glyph?: string;
+  /** 非字形的图标（例如 MaximizeGlyph）。 */
+  children?: JSX.Element;
   label?: string;
   onPress?: () => void;
   disabled?: Maybe<boolean>;
@@ -575,7 +621,7 @@ export function IconButton(props: {
     <View
       role="button"
       onPress={pick(props.disabled ?? false) ? undefined : props.onPress}
-      accessibilityLabel={props.label ?? props.glyph}
+      accessibilityLabel={props.label ?? props.glyph ?? ""}
       hoverStyle={{ backgroundColor: c.hover() }}
       activeStyle={{ backgroundColor: c.sidebarActive() }}
       style={{
@@ -590,15 +636,17 @@ export function IconButton(props: {
         opacity: pick(props.disabled ?? false) ? 0.4 : 1,
       }}
     >
-      <Text
-        style={{
-          fontSize: 13,
-          fontWeight: "500",
-          color: danger ? c.danger() : c.text(),
-        }}
-      >
-        {props.glyph}
-      </Text>
+      {props.children ?? (
+        <Text
+          style={{
+            fontSize: 13,
+            fontWeight: "500",
+            color: danger ? c.danger() : c.text(),
+          }}
+        >
+          {props.glyph}
+        </Text>
+      )}
     </View>
   );
 }

@@ -415,9 +415,8 @@ export default function DockerPanel() {
             tail={tail}
             title={`容器日志 · ${selectedName() || selectedId() || ""}`}
             onPull={() => void tail.pull(current(), selectedId())}
-            // 面板里放大走宿主标题栏那个按钮（宿主知道当前是放大还是还原），
-            // 页面自己不再画一个同功能图标，避免两处图标不一致。
-            onExpand={params.surface === "panel" ? undefined : expandLogs}
+            onExpand={expandLogs}
+            expandLabel={params.surface === "panel" ? "放大面板" : "在页签中打开"}
             onClose={closeLogs}
           />
         </View>

@@ -3,7 +3,7 @@ import { PanResponder, cleanup, effect, host, mount, nativeModule, signal, token
 import { Editor } from "nsh/base";
 
 //#region \0nsh-app
-setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.17\",\"build\":19,\"development\":true}");
+setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.18\",\"build\":20,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/navop.ts
@@ -309,10 +309,76 @@ function Button(props) {
 	})();
 }
 /** 搜索框。`onChange` 拿到的是整串新值。 */
+/** 「放大到整块区域」的图标：大小 12，形状对齐宿主标题栏用的 lucide
+* maximize-2 —— 两个角括号朝外，中间一条斜线。用 View 拼出来，颜色跟随
+* 正文，深浅主题都不用另配图。 */
+function MaximizeGlyph(props) {
+	const size = props.size ?? 12;
+	const thickness = 1.6;
+	const arm = Math.round(size * .34);
+	const color = pick(props.color ?? c.text());
+	const bar = (style) => (() => {
+		const __nsh_hv14 = element("view");
+		prop(__nsh_hv14, "style", {
+			position: "absolute",
+			backgroundColor: color,
+			borderRadius: thickness / 2,
+			...style
+		});
+		return __nsh_hv14;
+	})();
+	return (() => {
+		const __nsh_hv15 = element("view");
+		prop(__nsh_hv15, "style", {
+			width: size,
+			height: size,
+			position: "relative"
+		});
+		const __nsh_hv16 = element("view");
+		prop(__nsh_hv16, "style", {
+			position: "absolute",
+			left: size * .18,
+			top: size * .5 - thickness / 2,
+			width: size * .64,
+			height: thickness,
+			borderRadius: thickness / 2,
+			backgroundColor: color,
+			transform: "rotate(45deg)"
+		});
+		append(__nsh_hv15, __nsh_hv16);
+		insert(__nsh_hv15, [
+			() => bar({
+				top: 0,
+				right: 0,
+				width: arm,
+				height: thickness
+			}),
+			() => bar({
+				top: 0,
+				right: 0,
+				width: thickness,
+				height: arm
+			}),
+			() => bar({
+				bottom: 0,
+				left: 0,
+				width: arm,
+				height: thickness
+			}),
+			() => bar({
+				bottom: 0,
+				left: 0,
+				width: thickness,
+				height: arm
+			})
+		], __nsh_hv16);
+		return __nsh_hv15;
+	})();
+}
 function SearchField(props) {
 	return (() => {
-		const __nsh_hv14 = element("view");
-		bindProp(__nsh_hv14, "style", () => ({
+		const __nsh_hv17 = element("view");
+		bindProp(__nsh_hv17, "style", () => ({
 			flexDirection: "row",
 			alignItems: "center",
 			gap: 5,
@@ -322,18 +388,18 @@ function SearchField(props) {
 			borderRadius: r.control,
 			backgroundColor: c.hover()
 		}));
-		const __nsh_hv15 = element("text");
-		bindProp(__nsh_hv15, "style", () => ({
+		const __nsh_hv18 = element("text");
+		bindProp(__nsh_hv18, "style", () => ({
 			fontSize: 11,
 			color: c.muted()
 		}));
-		const __nsh_hv16 = text("⌕");
-		append(__nsh_hv15, __nsh_hv16);
-		const __nsh_hv17 = element("input");
-		bindProp(__nsh_hv17, "value", () => props.value);
-		bindProp(__nsh_hv17, "placeholder", () => props.placeholder ?? "Filter…");
-		prop(__nsh_hv17, "onChange", (event) => props.onChange(typeof event === "string" ? event : event.value));
-		bindProp(__nsh_hv17, "style", () => ({
+		const __nsh_hv19 = text("⌕");
+		append(__nsh_hv18, __nsh_hv19);
+		const __nsh_hv20 = element("input");
+		bindProp(__nsh_hv20, "value", () => props.value);
+		bindProp(__nsh_hv20, "placeholder", () => props.placeholder ?? "Filter…");
+		prop(__nsh_hv20, "onChange", (event) => props.onChange(typeof event === "string" ? event : event.value));
+		bindProp(__nsh_hv20, "style", () => ({
 			flex: 1,
 			fontSize: 11.5,
 			color: c.text(),
@@ -343,9 +409,9 @@ function SearchField(props) {
 			borderWidth: 0,
 			backgroundColor: "transparent"
 		}));
-		append(__nsh_hv14, __nsh_hv15);
-		append(__nsh_hv14, __nsh_hv17);
-		return __nsh_hv14;
+		append(__nsh_hv17, __nsh_hv18);
+		append(__nsh_hv17, __nsh_hv20);
+		return __nsh_hv17;
 	})();
 }
 /** 列表里的两行一行式条目：主标题 + 次要信息 + 右侧自由内容。 */
@@ -362,33 +428,33 @@ function ListRow(props) {
 			return [
 				() => props.leading,
 				(() => {
-					const __nsh_hv22 = element("view");
-					prop(__nsh_hv22, "style", {
+					const __nsh_hv25 = element("view");
+					prop(__nsh_hv25, "style", {
 						display: "flex",
 						flexDirection: "column",
 						gap: 1,
 						flex: 1,
 						minWidth: 0
 					});
-					const __nsh_hv23 = element("text");
-					bindProp(__nsh_hv23, "style", () => ({
+					const __nsh_hv26 = element("text");
+					bindProp(__nsh_hv26, "style", () => ({
 						fontSize: 13,
 						fontWeight: "500",
 						color: c.text(),
 						numberOfLines: 1
 					}));
-					insert(__nsh_hv23, () => props.title);
-					append(__nsh_hv22, __nsh_hv23);
-					insert(__nsh_hv22, () => props.subtitle === void 0 ? null : (() => {
-						const __nsh_hv24 = element("text");
-						bindProp(__nsh_hv24, "style", () => ({
+					insert(__nsh_hv26, () => props.title);
+					append(__nsh_hv25, __nsh_hv26);
+					insert(__nsh_hv25, () => props.subtitle === void 0 ? null : (() => {
+						const __nsh_hv27 = element("text");
+						bindProp(__nsh_hv27, "style", () => ({
 							...t.meta,
 							numberOfLines: 1
 						}));
-						insert(__nsh_hv24, () => props.subtitle);
-						return __nsh_hv24;
+						insert(__nsh_hv27, () => props.subtitle);
+						return __nsh_hv27;
 					})());
-					return __nsh_hv22;
+					return __nsh_hv25;
 				})(),
 				() => props.trailing
 			];
@@ -398,8 +464,8 @@ function ListRow(props) {
 /** 空状态：一句解释 + 可选的下一步提示。 */
 function Empty(props) {
 	return (() => {
-		const __nsh_hv25 = element("view");
-		prop(__nsh_hv25, "style", {
+		const __nsh_hv28 = element("view");
+		prop(__nsh_hv28, "style", {
 			flex: 1,
 			display: "flex",
 			flexDirection: "column",
@@ -408,33 +474,33 @@ function Empty(props) {
 			gap: 6,
 			padding: 24
 		});
-		const __nsh_hv26 = element("text");
-		bindProp(__nsh_hv26, "style", () => ({
+		const __nsh_hv29 = element("text");
+		bindProp(__nsh_hv29, "style", () => ({
 			fontSize: 13,
 			fontWeight: "500",
 			color: c.text()
 		}));
-		insert(__nsh_hv26, () => props.title);
-		append(__nsh_hv25, __nsh_hv26);
-		insert(__nsh_hv25, [() => props.hint === void 0 ? null : (() => {
-			const __nsh_hv27 = element("text");
-			bindProp(__nsh_hv27, "style", () => ({
+		insert(__nsh_hv29, () => props.title);
+		append(__nsh_hv28, __nsh_hv29);
+		insert(__nsh_hv28, [() => props.hint === void 0 ? null : (() => {
+			const __nsh_hv30 = element("text");
+			bindProp(__nsh_hv30, "style", () => ({
 				fontSize: 11.5,
 				color: c.muted(),
 				textAlign: "center",
 				maxWidth: 320
 			}));
-			insert(__nsh_hv27, () => props.hint);
-			return __nsh_hv27;
+			insert(__nsh_hv30, () => props.hint);
+			return __nsh_hv30;
 		})(), () => props.action]);
-		return __nsh_hv25;
+		return __nsh_hv28;
 	})();
 }
 /** 加载中：一行说明（列表为空时占满可用高度）。 */
 function Loading(props) {
 	return (() => {
-		const __nsh_hv28 = element("view");
-		prop(__nsh_hv28, "style", {
+		const __nsh_hv31 = element("view");
+		prop(__nsh_hv31, "style", {
 			flex: 1,
 			display: "flex",
 			flexDirection: "row",
@@ -443,34 +509,34 @@ function Loading(props) {
 			gap: 8,
 			padding: 24
 		});
-		const __nsh_hv29 = element("text");
-		bindProp(__nsh_hv29, "style", () => ({
+		const __nsh_hv32 = element("text");
+		bindProp(__nsh_hv32, "style", () => ({
 			fontSize: 11.5,
 			color: c.muted()
 		}));
-		insert(__nsh_hv29, () => props.label ?? "Loading…");
-		append(__nsh_hv28, __nsh_hv29);
-		return __nsh_hv28;
+		insert(__nsh_hv32, () => props.label ?? "Loading…");
+		append(__nsh_hv31, __nsh_hv32);
+		return __nsh_hv31;
 	})();
 }
 /** 失败态：原因 + 重试。错误文案保留原文，便于用户搜索。 */
 function LoadError(props) {
 	return (() => {
-		const __nsh_hv30 = element("view");
-		prop(__nsh_hv30, "style", {
+		const __nsh_hv33 = element("view");
+		prop(__nsh_hv33, "style", {
 			display: "flex",
 			flexDirection: "column",
 			gap: 8,
 			padding: 16
 		});
-		const __nsh_hv31 = element("text");
-		bindProp(__nsh_hv31, "style", () => ({
+		const __nsh_hv34 = element("text");
+		bindProp(__nsh_hv34, "style", () => ({
 			fontSize: 12.5,
 			color: c.danger()
 		}));
-		insert(__nsh_hv31, () => `加载失败：${props.message}`);
-		append(__nsh_hv30, __nsh_hv31);
-		insert(__nsh_hv30, () => props.onRetry === void 0 ? null : component(Row, { get children() {
+		insert(__nsh_hv34, () => `加载失败：${props.message}`);
+		append(__nsh_hv33, __nsh_hv34);
+		insert(__nsh_hv33, () => props.onRetry === void 0 ? null : component(Row, { get children() {
 			return component(Button, {
 				label: "重试",
 				get onPress() {
@@ -478,20 +544,20 @@ function LoadError(props) {
 				}
 			});
 		} }));
-		return __nsh_hv30;
+		return __nsh_hv33;
 	})();
 }
 /** 图标按钮：单字形，无描边，hover 出底色。用于刷新/关闭这类高频小操作。 */
 function IconButton(props) {
 	const danger = props.tone === "danger";
 	return (() => {
-		const __nsh_hv49 = element("view");
-		prop(__nsh_hv49, "role", "button");
-		bindProp(__nsh_hv49, "onPress", () => pick(props.disabled ?? false) ? void 0 : props.onPress);
-		bindProp(__nsh_hv49, "accessibilityLabel", () => props.label ?? props.glyph);
-		bindProp(__nsh_hv49, "hoverStyle", () => ({ backgroundColor: c.hover() }));
-		bindProp(__nsh_hv49, "activeStyle", () => ({ backgroundColor: c.sidebarActive() }));
-		bindProp(__nsh_hv49, "style", () => ({
+		const __nsh_hv52 = element("view");
+		prop(__nsh_hv52, "role", "button");
+		bindProp(__nsh_hv52, "onPress", () => pick(props.disabled ?? false) ? void 0 : props.onPress);
+		bindProp(__nsh_hv52, "accessibilityLabel", () => props.label ?? props.glyph ?? "");
+		bindProp(__nsh_hv52, "hoverStyle", () => ({ backgroundColor: c.hover() }));
+		bindProp(__nsh_hv52, "activeStyle", () => ({ backgroundColor: c.sidebarActive() }));
+		bindProp(__nsh_hv52, "style", () => ({
 			width: props.size ?? 26,
 			height: props.size ?? 26,
 			flexShrink: 0,
@@ -502,15 +568,17 @@ function IconButton(props) {
 			cursor: "default",
 			opacity: pick(props.disabled ?? false) ? .4 : 1
 		}));
-		const __nsh_hv50 = element("text");
-		bindProp(__nsh_hv50, "style", () => ({
-			fontSize: 13,
-			fontWeight: "500",
-			color: danger ? c.danger() : c.text()
-		}));
-		insert(__nsh_hv50, () => props.glyph);
-		append(__nsh_hv49, __nsh_hv50);
-		return __nsh_hv49;
+		insert(__nsh_hv52, () => props.children ?? (() => {
+			const __nsh_hv53 = element("text");
+			bindProp(__nsh_hv53, "style", () => ({
+				fontSize: 13,
+				fontWeight: "500",
+				color: danger ? c.danger() : c.text()
+			}));
+			insert(__nsh_hv53, () => props.glyph);
+			return __nsh_hv53;
+		})());
+		return __nsh_hv52;
 	})();
 }
 /** 分段控件：一组互斥的小选项（全部/运行中/已停止）。 */
@@ -529,13 +597,13 @@ function Segmented(props) {
 		},
 		get children() {
 			return props.options.map((option) => (() => {
-				const __nsh_hv51 = element("view");
-				prop(__nsh_hv51, "role", "button");
-				prop(__nsh_hv51, "onPress", () => props.onChange(option.value));
-				bindProp(__nsh_hv51, "accessibilityLabel", () => option.testLabel ?? option.label);
-				bindProp(__nsh_hv51, "accessibilityState", () => ({ selected: pick(props.value) === option.value }));
-				bindProp(__nsh_hv51, "hoverStyle", () => ({ backgroundColor: pick(props.value) === option.value ? c.panel() : c.field() }));
-				bindProp(__nsh_hv51, "style", () => ({
+				const __nsh_hv54 = element("view");
+				prop(__nsh_hv54, "role", "button");
+				prop(__nsh_hv54, "onPress", () => props.onChange(option.value));
+				bindProp(__nsh_hv54, "accessibilityLabel", () => option.testLabel ?? option.label);
+				bindProp(__nsh_hv54, "accessibilityState", () => ({ selected: pick(props.value) === option.value }));
+				bindProp(__nsh_hv54, "hoverStyle", () => ({ backgroundColor: pick(props.value) === option.value ? c.panel() : c.field() }));
+				bindProp(__nsh_hv54, "style", () => ({
 					height: small ? 20 : 22,
 					paddingHorizontal: small ? 7 : 9,
 					alignItems: "center",
@@ -545,15 +613,15 @@ function Segmented(props) {
 					backgroundColor: pick(props.value) === option.value ? c.panel() : "transparent",
 					boxShadow: pick(props.value) === option.value ? "0 1px 2px rgba(0,0,0,0.10), 0 0 0 1px rgba(0,0,0,0.06)" : void 0
 				}));
-				const __nsh_hv52 = element("text");
-				bindProp(__nsh_hv52, "style", () => ({
+				const __nsh_hv55 = element("text");
+				bindProp(__nsh_hv55, "style", () => ({
 					fontSize: small ? 10.5 : 11,
 					fontWeight: pick(props.value) === option.value ? "600" : "400",
 					color: pick(props.value) === option.value ? c.text() : c.muted()
 				}));
-				insert(__nsh_hv52, () => option.label);
-				append(__nsh_hv51, __nsh_hv52);
-				return __nsh_hv51;
+				insert(__nsh_hv55, () => option.label);
+				append(__nsh_hv54, __nsh_hv55);
+				return __nsh_hv54;
 			})());
 		}
 	});
@@ -574,15 +642,15 @@ function ConfirmBar(props) {
 		get children() {
 			return [
 				(() => {
-					const __nsh_hv71 = element("text");
-					bindProp(__nsh_hv71, "style", () => ({
+					const __nsh_hv74 = element("text");
+					bindProp(__nsh_hv74, "style", () => ({
 						flex: 1,
 						minWidth: 0,
 						fontSize: 12,
 						color: c.text()
 					}));
-					insert(__nsh_hv71, () => props.message);
-					return __nsh_hv71;
+					insert(__nsh_hv74, () => props.message);
+					return __nsh_hv74;
 				})(),
 				component(Button, {
 					label: "取消",
@@ -611,13 +679,13 @@ function ConfirmBar(props) {
 /** 一行提示（操作结果/错误），`tone` 决定颜色。 */
 function Notice(props) {
 	return (() => {
-		const __nsh_hv72 = element("text");
-		bindProp(__nsh_hv72, "style", () => ({
+		const __nsh_hv75 = element("text");
+		bindProp(__nsh_hv75, "style", () => ({
 			fontSize: 11.5,
 			color: props.tone === void 0 ? c.muted() : toneColor(pick(props.tone))
 		}));
-		insert(__nsh_hv72, () => props.message);
-		return __nsh_hv72;
+		insert(__nsh_hv75, () => props.message);
+		return __nsh_hv75;
 	})();
 }
 
@@ -1050,14 +1118,15 @@ function LogConsole(props) {
 						return props.tail.loading();
 					}
 				}),
-				() => props.onExpand ? component(Button, {
+				() => props.onExpand ? component(IconButton, {
 					get label() {
 						return props.expandLabel ?? "在页签中打开";
 					},
-					small: true,
-					tone: "ghost",
 					get onPress() {
 						return props.onExpand;
+					},
+					get children() {
+						return component(MaximizeGlyph, {});
 					}
 				}) : null,
 				() => props.onClose ? component(IconButton, {
@@ -1724,8 +1793,9 @@ function DockerPanel() {
 						return `容器日志 · ${selectedName() || selectedId() || ""}`;
 					},
 					onPull: () => void tail.pull(current(), selectedId()),
-					get onExpand() {
-						return params.surface === "panel" ? void 0 : expandLogs;
+					onExpand: expandLogs,
+					get expandLabel() {
+						return params.surface === "panel" ? "放大面板" : "在页签中打开";
 					},
 					onClose: closeLogs
 				}));
