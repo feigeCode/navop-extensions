@@ -1,0 +1,13 @@
+{
+  "id": "system-monitor",
+  "kind": "composite",
+  "language": "static",
+  "package": "system-monitor",
+  "path": "extensions/tools/system-monitor",
+  "targets": [
+    "universal"
+  ],
+  "releaseTagPrefix": "system-monitor-v",
+  "r2Prefix": "extensions/system-monitor",
+  "published": true
+}

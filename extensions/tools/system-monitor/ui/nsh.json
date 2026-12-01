@@ -1,0 +1,12 @@
+{
+  "name": "活动监视器",
+  "id": "com.navop.tools.system-monitor",
+  "version": "0.1.0",
+  "build": 1,
+  "capabilities": {
+    "host": true,
+    "process": {
+      "execute": ["top", "ps", "vm_stat", "sysctl", "iostat", "netstat", "df", "kill"]
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "com.navop.tools.otp",
+  "name": "OTP 验证码",
+  "version": "0.1.0",
+  "publisher": "Navop",
+  "license": "Apache-2.0",
+  "description": "静态扩展（Static）：本地生成 TOTP / HOTP 一次性验证码，支持手动输入密钥、粘贴 otpauth URI 导入、自动识别位数与算法，并提供倒计时与剩余秒数提示；密钥与验证码只在扩展内计算，不联网、不写磁盘。 Static extension generating TOTP/HOTP codes locally with pasted otpauth URIs, algorithm autodetection, and a live countdown.",
+  "categories": [
+    "developer-tools"
+  ],
+  "keywords": [
+    "otp",
+    "totp",
+    "hotp",
+    "2fa",
+    "authenticator"
+  ],
+  "engines": {
+    "onetcli": ">=0.24.5",
+    "nsh": "0.3.0"
+  },
+  "api": {
+    "extension": "1.0",
+    "shell": "1.0"
+  },
+  "permissions": [],
+  "contributes": {
+    "shellApp": {
+      "title": "OTP 验证码",
+      "description": "TOTP · HOTP 本地一次性验证码",
+      "icon": "icons/otp.svg",
+      "entry": "ui/dist/bundle.js",
+      "category": "developer-tools",
+      "keywords": [
+        "otp",
+        "totp",
+        "hotp",
+        "2fa"
+      ],
+      "backends": {},
+      "modules": [
+        "log"
+      ]
+    }
+  }
+}

@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "publisher": "Navop",
   "license": "Apache-2.0",
-  "description": "Static nsh hosts editor for macOS, Linux, and Windows with parsed entries, comments, conflict checks, re-read and save confirmations, atomic replacement, and permission diagnostics. 跨平台静态 Hosts 编辑器，仅读写 macOS/Linux 的 /etc/hosts 与 Windows 系统目录中的 hosts 文件，支持注释与冲突检查、二次确认、原子替换及权限错误提示。",
+  "description": "静态扩展（Static）：跨平台编辑 /etc/hosts 与 Windows hosts 文件，按条目解析地址、主机名与注释，可新增、修改、删除与排序；保存前逐条校验 IP 与主机名并区分系统条目，仅申请 hosts 文件本身的最小读写权限。 Static extension for editing macOS/Linux/Windows hosts files with per-entry validation and file-scoped permissions.",
   "categories": [
     "developer-tools"
   ],
@@ -16,7 +16,7 @@
     "etc"
   ],
   "engines": {
-    "onetcli": ">=1.2.3",
+    "onetcli": ">=0.24.5",
     "nsh": "0.3.0"
   },
   "api": {
@@ -24,7 +24,6 @@
     "shell": "1.0"
   },
   "permissions": [
-    "shell:exec",
     "fs:read:/etc",
     "fs:write:/etc",
     "fs:read:%SYSTEMROOT%\\System32\\drivers\\etc\\hosts",

@@ -9,5 +9,5 @@
   ],
   "releaseTagPrefix": "diff-tool-v",
   "r2Prefix": "extensions/diff-tool",
-  "published": false
+  "published": true
 }
