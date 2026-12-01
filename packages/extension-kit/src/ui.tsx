@@ -238,13 +238,18 @@ export function Button(props: {
 }
 
 /** 搜索框。`onChange` 拿到的是整串新值。 */
-/** 「放大到整块区域」的图标：大小 12，形状对齐宿主标题栏用的 lucide
- * maximize-2 —— 两个角括号朝外，中间一条斜线。用 View 拼出来，颜色跟随
- * 正文，深浅主题都不用另配图。 */
-export function MaximizeGlyph(props: { color?: Maybe<string>; size?: number }) {
-  const size = props.size ?? 12;
-  const thickness = 1.6;
-  const arm = Math.round(size * 0.34);
+/** 面板放大/还原图标的公共画法：两个角括号 + 一条斜线，形状对齐宿主
+ * 标题栏用的 lucide maximize-2 / minimize-2。用 View 拼，颜色跟随正文，
+ * 尺寸按 11px 画，和 ⟳、× 这些 13px 字形在同一个按钮里视觉大小一致。 */
+function ScalingGlyph(props: {
+  color?: Maybe<string>;
+  size?: number;
+  /** 斜线方向与括号位置：false = 向外展开，true = 向内收起。 */
+  inward: boolean;
+}) {
+  const size = props.size ?? 11;
+  const thickness = 1.3;
+  const arm = Math.round(size * 0.36);
   const color = pick(props.color ?? c.text());
   const bar = (style: ViewStyle) => (
     <View
@@ -256,29 +261,39 @@ export function MaximizeGlyph(props: { color?: Maybe<string>; size?: number }) {
       }}
     />
   );
+  // 展开：括号在右上/左下；收起：括号在左上/右下（同一条斜线翻个方向）。
+  const topSide = props.inward ? { top: 0, left: 0 } : { top: 0, right: 0 };
+  const bottomSide = props.inward ? { bottom: 0, right: 0 } : { bottom: 0, left: 0 };
   return (
     <View style={{ width: size, height: size, position: "relative" }}>
-      {/* 右上角括号 */}
-      {bar({ top: 0, right: 0, width: arm, height: thickness })}
-      {bar({ top: 0, right: 0, width: thickness, height: arm })}
-      {/* 左下角括号 */}
-      {bar({ bottom: 0, left: 0, width: arm, height: thickness })}
-      {bar({ bottom: 0, left: 0, width: thickness, height: arm })}
-      {/* 连接两个角的斜线 */}
+      {bar({ ...topSide, width: arm, height: thickness })}
+      {bar({ ...topSide, width: thickness, height: arm })}
+      {bar({ ...bottomSide, width: arm, height: thickness })}
+      {bar({ ...bottomSide, width: thickness, height: arm })}
       <View
         style={{
           position: "absolute",
-          left: size * 0.18,
+          left: size * 0.16,
           top: size * 0.5 - thickness / 2,
-          width: size * 0.64,
+          width: size * 0.68,
           height: thickness,
           borderRadius: thickness / 2,
           backgroundColor: color,
-          transform: "rotate(45deg)",
+          transform: props.inward ? "rotate(45deg)" : "rotate(-45deg)",
         }}
       />
     </View>
   );
+}
+
+/** 「放大到整块区域」：向外展开的两个角括号。 */
+export function MaximizeGlyph(props: { color?: Maybe<string>; size?: number }) {
+  return <ScalingGlyph color={props.color} size={props.size} inward={false} />;
+}
+
+/** 「还原到停靠边」：向内收起的两个角括号。 */
+export function MinimizeGlyph(props: { color?: Maybe<string>; size?: number }) {
+  return <ScalingGlyph color={props.color} size={props.size} inward={true} />;
 }
 
 export function SearchField(props: {

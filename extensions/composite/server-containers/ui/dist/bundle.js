@@ -3,7 +3,7 @@ import { PanResponder, cleanup, effect, host, mount, nativeModule, signal, token
 import { Editor } from "nsh/base";
 
 //#region \0nsh-app
-setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.18\",\"build\":20,\"development\":true}");
+setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.18\",\"build\":21,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/navop.ts
@@ -51,8 +51,11 @@ async function openApp(options = {}) {
 * 只有从侧栏打开的面板（`params.surface === "panel"`）有效，页签里的页面
 * 没有“可放大的容器”，宿主返回 `{ ok: false }`（这里忽略返回值）。
 */
+/** 面板原地放大 / 还原，返回**切换后**是否处于放大态（页面据此换图标）。
+* 宿主标题栏上的那个按钮也能切同一个状态，但它不经过页面，页面自己
+* 只在点击这里时同步。 */
 async function maximizePanel() {
-	await navopNative().App.maximize();
+	return (await navopNative().App.maximize()).maximized;
 }
 /** 列出宿主里的终端会话。 */
 async function listTerminals() {
@@ -309,13 +312,13 @@ function Button(props) {
 	})();
 }
 /** 搜索框。`onChange` 拿到的是整串新值。 */
-/** 「放大到整块区域」的图标：大小 12，形状对齐宿主标题栏用的 lucide
-* maximize-2 —— 两个角括号朝外，中间一条斜线。用 View 拼出来，颜色跟随
-* 正文，深浅主题都不用另配图。 */
-function MaximizeGlyph(props) {
-	const size = props.size ?? 12;
-	const thickness = 1.6;
-	const arm = Math.round(size * .34);
+/** 面板放大/还原图标的公共画法：两个角括号 + 一条斜线，形状对齐宿主
+* 标题栏用的 lucide maximize-2 / minimize-2。用 View 拼，颜色跟随正文，
+* 尺寸按 11px 画，和 ⟳、× 这些 13px 字形在同一个按钮里视觉大小一致。 */
+function ScalingGlyph(props) {
+	const size = props.size ?? 11;
+	const thickness = 1.3;
+	const arm = Math.round(size * .36);
 	const color = pick(props.color ?? c.text());
 	const bar = (style) => (() => {
 		const __nsh_hv14 = element("view");
@@ -327,6 +330,20 @@ function MaximizeGlyph(props) {
 		});
 		return __nsh_hv14;
 	})();
+	const topSide = props.inward ? {
+		top: 0,
+		left: 0
+	} : {
+		top: 0,
+		right: 0
+	};
+	const bottomSide = props.inward ? {
+		bottom: 0,
+		right: 0
+	} : {
+		bottom: 0,
+		left: 0
+	};
 	return (() => {
 		const __nsh_hv15 = element("view");
 		prop(__nsh_hv15, "style", {
@@ -335,45 +352,65 @@ function MaximizeGlyph(props) {
 			position: "relative"
 		});
 		const __nsh_hv16 = element("view");
-		prop(__nsh_hv16, "style", {
+		bindProp(__nsh_hv16, "style", () => ({
 			position: "absolute",
-			left: size * .18,
+			left: size * .16,
 			top: size * .5 - thickness / 2,
-			width: size * .64,
+			width: size * .68,
 			height: thickness,
 			borderRadius: thickness / 2,
 			backgroundColor: color,
-			transform: "rotate(45deg)"
-		});
+			transform: props.inward ? "rotate(45deg)" : "rotate(-45deg)"
+		}));
 		append(__nsh_hv15, __nsh_hv16);
 		insert(__nsh_hv15, [
 			() => bar({
-				top: 0,
-				right: 0,
+				...topSide,
 				width: arm,
 				height: thickness
 			}),
 			() => bar({
-				top: 0,
-				right: 0,
+				...topSide,
 				width: thickness,
 				height: arm
 			}),
 			() => bar({
-				bottom: 0,
-				left: 0,
+				...bottomSide,
 				width: arm,
 				height: thickness
 			}),
 			() => bar({
-				bottom: 0,
-				left: 0,
+				...bottomSide,
 				width: thickness,
 				height: arm
 			})
 		], __nsh_hv16);
 		return __nsh_hv15;
 	})();
+}
+/** 「放大到整块区域」：向外展开的两个角括号。 */
+function MaximizeGlyph(props) {
+	return component(ScalingGlyph, {
+		get color() {
+			return props.color;
+		},
+		get size() {
+			return props.size;
+		},
+		inward: false
+	});
+}
+/** 「还原到停靠边」：向内收起的两个角括号。 */
+function MinimizeGlyph(props) {
+	return component(ScalingGlyph, {
+		get color() {
+			return props.color;
+		},
+		get size() {
+			return props.size;
+		},
+		inward: true
+	});
 }
 function SearchField(props) {
 	return (() => {
@@ -1120,13 +1157,13 @@ function LogConsole(props) {
 				}),
 				() => props.onExpand ? component(IconButton, {
 					get label() {
-						return props.expandLabel ?? "在页签中打开";
+						return props.expanded ? "还原面板" : props.expandLabel ?? "在页签中打开";
 					},
 					get onPress() {
 						return props.onExpand;
 					},
 					get children() {
-						return component(MaximizeGlyph, {});
+						return props.expanded ? component(MinimizeGlyph, {}) : component(MaximizeGlyph, {});
 					}
 				}) : null,
 				() => props.onClose ? component(IconButton, {
@@ -1382,6 +1419,8 @@ function DockerPanel() {
 	const selectedName = signal("");
 	const tail = createLogTail();
 	const logHeight = signal(LOG_PANEL_INITIAL_HEIGHT$1);
+	/** 面板里的日志是否已经原地放大（决定放大按钮的箭头方向）。 */
+	const logExpanded = signal(false);
 	const logDragOrigin = { current: LOG_PANEL_INITIAL_HEIGHT$1 };
 	const logResize = PanResponder.create({
 		onStartShouldSetPanResponder: () => true,
@@ -1463,7 +1502,7 @@ function DockerPanel() {
 		const id = selectedId();
 		if (id === null) return;
 		if (params.surface === "panel") {
-			maximizePanel();
+			maximizePanel().then((maximized) => logExpanded.set(maximized));
 			return;
 		}
 		openApp({
@@ -1794,6 +1833,9 @@ function DockerPanel() {
 					},
 					onPull: () => void tail.pull(current(), selectedId()),
 					onExpand: expandLogs,
+					get expanded() {
+						return logExpanded();
+					},
 					get expandLabel() {
 						return params.surface === "panel" ? "放大面板" : "在页签中打开";
 					},

@@ -11,7 +11,7 @@ import {
   type LogLine,
   type LogTail,
 } from "../lib/logs";
-import { Button, IconButton, MaximizeGlyph, Row, SearchField } from "../lib/ui";
+import { Button, IconButton, MaximizeGlyph, MinimizeGlyph, Row, SearchField } from "../lib/ui";
 import { c, t } from "../lib/theme";
 
 export { shortTime } from "../lib/logs";
@@ -26,6 +26,8 @@ export type LogConsoleProps = {
   onExpand?: () => void;
   /** 放大按钮的长按提示；面板里是“原地放大”，页签里是“在页签中打开”。 */
   expandLabel?: string;
+  /** 当前是否已经原地放大：决定图标是「展开」还是「还原」的箭头方向。 */
+  expanded?: boolean;
   /** 侧栏面板：紧凑工具条，不渲染搜索框。 */
   compact?: boolean;
   /** 标题，例如「容器日志」。 */
@@ -102,8 +104,11 @@ export function LogConsole(props: LogConsoleProps) {
       )}
       <IconButton glyph="⟳" label="刷新日志" onPress={props.onPull} disabled={props.tail.loading()} />
       {props.onExpand ? (
-        <IconButton label={props.expandLabel ?? "在页签中打开"} onPress={props.onExpand}>
-          <MaximizeGlyph />
+        <IconButton
+          label={props.expanded ? "还原面板" : (props.expandLabel ?? "在页签中打开")}
+          onPress={props.onExpand}
+        >
+          {props.expanded ? <MinimizeGlyph /> : <MaximizeGlyph />}
         </IconButton>
       ) : null}
       {props.onClose ? <IconButton glyph="×" label="关闭日志" onPress={props.onClose} /> : null}
