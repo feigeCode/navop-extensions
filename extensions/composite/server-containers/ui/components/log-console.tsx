@@ -11,7 +11,7 @@ import {
   type LogLine,
   type LogTail,
 } from "../lib/logs";
-import { Button, IconButton, MaximizeGlyph, Row, SearchField } from "../lib/ui";
+import { Button, IconButton, Row, SearchField } from "../lib/ui";
 import { c, t } from "../lib/theme";
 
 export { shortTime } from "../lib/logs";
@@ -102,9 +102,12 @@ export function LogConsole(props: LogConsoleProps) {
       )}
       <IconButton glyph="⟳" label="刷新日志" onPress={props.onPull} disabled={props.tail.loading()} />
       {props.onExpand ? (
-        <IconButton label={props.expandLabel ?? "在页签中打开"} onPress={props.onExpand}>
-          <MaximizeGlyph />
-        </IconButton>
+        <Button
+          label={props.expandLabel ?? "在页签中打开"}
+          small
+          tone="ghost"
+          onPress={props.onExpand}
+        />
       ) : null}
       {props.onClose ? <IconButton glyph="×" label="关闭日志" onPress={props.onClose} /> : null}
     </Row>
