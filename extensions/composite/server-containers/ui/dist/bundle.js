@@ -1,8 +1,9 @@
 import { append, bindProp, component, element, insert, prop, setup, spread, text } from "nsh:rt";
 import { PanResponder, cleanup, effect, host, mount, nativeModule, signal, token } from "nsh";
+import { Editor } from "nsh/base";
 
 //#region \0nsh-app
-setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.13\",\"build\":15,\"development\":true}");
+setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.14\",\"build\":16,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/navop.ts
@@ -955,6 +956,14 @@ function createLogTail(options = {}) {
 		setFollowing
 	};
 }
+/** `2026-11-30T02:13:45.123456789Z` → `02:13:45`：秒级够了，日期只占宽。 */
+function shortTime(timestamp) {
+	return /T(\d{2}:\d{2}:\d{2})/.exec(timestamp)?.[1] ?? timestamp;
+}
+/** 日志正文的纯文本：时间戳按需拼在行首，编辑器（只读）直接吃这个字符串。 */
+function renderLogText(lines, showTimestamps) {
+	return lines.map((line) => showTimestamps && line.ts.length > 0 ? `${shortTime(line.ts)} ${line.text}` : line.text).join("\n");
+}
 
 //#endregion
 //#region components/log-console.tsx
@@ -963,14 +972,16 @@ function LogConsole(props) {
 	const caseSensitive = signal(false);
 	const regex = signal(false);
 	const showTimestamps = signal(!props.compact);
-	let scroll = null;
+	let editor;
 	const visible = () => filterLogLines(props.tail.lines(), query(), {
 		regex: regex(),
 		caseSensitive: caseSensitive()
 	});
 	effect(() => {
 		props.tail.lines();
-		if (props.tail.following()) scroll?.scrollToEnd({ animated: false });
+		if (!props.tail.following()) return;
+		const count = visible().length;
+		if (count > 0) editor?.scrollToLine(count - 1);
 	});
 	const header = () => component(Row, {
 		gap: 6,
@@ -1003,7 +1014,8 @@ function LogConsole(props) {
 					tone: "primary",
 					onPress: () => {
 						props.tail.setFollowing(true);
-						scroll?.scrollToEnd({ animated: false });
+						const count = visible().length;
+						if (count > 0) editor?.scrollToLine(count - 1);
 						props.onPull();
 					}
 				}) : null,
@@ -1143,69 +1155,47 @@ function LogConsole(props) {
 				const __nsh_hv8 = text("这个容器还没有日志输出。");
 				append(__nsh_hv7, __nsh_hv8);
 				return __nsh_hv7;
-			})() : (() => {
-				const __nsh_hv9 = element("scroll");
-				prop(__nsh_hv9, "ref", (node) => {
-					scroll = node;
-				});
-				prop(__nsh_hv9, "style", {
+			})() : component(Editor, {
+				style: {
 					flex: 1,
 					minHeight: 0
-				});
-				const __nsh_hv10 = element("view");
-				prop(__nsh_hv10, "style", {
-					flexDirection: "column",
-					paddingHorizontal: 12,
-					paddingVertical: 4
-				});
-				insert(__nsh_hv10, () => visible().map((line, index) => component(Row, {
-					gap: 6,
-					wrap: true,
-					style: { alignItems: "flex-start" },
-					get children() {
-						return [
-							(() => {
-								const __nsh_hv11 = element("text");
-								bindProp(__nsh_hv11, "style", () => ({
-									...t.monoDim,
-									fontSize: 10.5,
-									minWidth: 34,
-									textAlign: "right"
-								}));
-								insert(__nsh_hv11, () => String(index + 1));
-								return __nsh_hv11;
-							})(),
-							() => showTimestamps() && line.ts.length > 0 ? (() => {
-								const __nsh_hv12 = element("text");
-								bindProp(__nsh_hv12, "style", () => ({
-									...t.monoDim,
-									fontSize: 10.5
-								}));
-								insert(__nsh_hv12, () => shortTime(line.ts));
-								return __nsh_hv12;
-							})() : null,
-							(() => {
-								const __nsh_hv13 = element("text");
-								bindProp(__nsh_hv13, "style", () => ({
-									...t.mono,
-									fontSize: 11
-								}));
-								insert(__nsh_hv13, () => line.text.length > 0 ? line.text : " ");
-								return __nsh_hv13;
-							})()
-						];
-					}
-				})));
-				append(__nsh_hv9, __nsh_hv10);
-				return __nsh_hv9;
-			})()
+				},
+				ref: (ref) => editor = ref,
+				get value() {
+					return renderLogText(visible(), showTimestamps());
+				},
+				readOnly: true,
+				lineNumbers: true,
+				softWrap: false,
+				folding: false,
+				activeLine: false,
+				completion: false,
+				highlighting: false,
+				fontSize: 11,
+				lineHeight: 17,
+				scrollBeyondLastLine: false,
+				accessibilityLabel: "容器日志正文编辑器",
+				get styles() {
+					return {
+						content: {
+							backgroundColor: c.bg(),
+							padding: 6
+						},
+						line: { color: c.text() },
+						gutter: {
+							backgroundColor: c.bg(),
+							paddingRight: 6
+						},
+						lineNumber: {
+							color: c.muted(),
+							fontSize: 10
+						}
+					};
+				}
+			})
 		]);
 		return __nsh_hv1;
 	})();
-}
-/** `2026-11-30T02:13:45.123456789Z` → `02:13:45`：面板里秒级够了，日期占宽。 */
-function shortTime(timestamp) {
-	return /T(\d{2}:\d{2}:\d{2})/.exec(timestamp)?.[1] ?? timestamp;
 }
 
 //#endregion

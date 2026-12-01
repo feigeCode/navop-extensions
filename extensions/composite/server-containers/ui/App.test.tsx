@@ -12,6 +12,7 @@ import {
   logTailCommand,
   mergeLogLines,
   parseLogLines,
+  renderLogText,
 } from "./lib/logs";
 import { shortTime } from "./components/log-console";
 import {
@@ -169,6 +170,14 @@ test("拖拽日志面板的高度被夹在可读区间里", () => {
   expect(clampLogPanelHeight(5000)).toBe(900);
   expect(clampLogPanelHeight(Number.NaN)).toBe(240);
   expect(clampLogPanelHeight(321.6)).toBe(322);
+});
+
+test("日志正文按时间戳开关拼成编辑器文本", () => {
+  const lines = parseLogLines(
+    "2026-11-30T02:13:45.000000001Z a\n2026-11-30T02:13:46.000000001Z b\n",
+  );
+  expect(renderLogText(lines, true)).toBe("02:13:45 a\n02:13:46 b");
+  expect(renderLogText(lines, false)).toBe("a\nb");
 });
 
 test("本地终端的命令回显不会被当成日志行", () => {

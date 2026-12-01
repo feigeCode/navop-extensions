@@ -2,19 +2,19 @@
 //
 // 侧栏面板给的是「瞄一眼」的空间（一行工具条 + 固定高度），页签给的是全宽
 // 工作台（搜索、时间戳开关、回到最新），两者都直接吃 `createLogTail()` 的状态。
-import { effect, Scroll, signal, Text, View } from "nsh";
-import type { ScrollRef } from "nsh";
+import { effect, signal, Text, View } from "nsh";
+import { Editor, type EditorRef } from "nsh/base";
 import {
   filterLogLines,
   LOG_BUFFER_LIMIT,
+  renderLogText,
   type LogLine,
   type LogTail,
 } from "../lib/logs";
 import { Button, IconButton, Row, SearchField } from "../lib/ui";
 import { c, t } from "../lib/theme";
 
-/** 只用到 scrollToEnd：不为一个方法把 nsh 的 ScrollRef 类型引进组件签名。 */
-type ScrollHandle = { scrollToEnd: (options?: { animated?: boolean }) => void } | null;
+export { shortTime } from "../lib/logs";
 
 export type LogConsoleProps = {
   tail: LogTail;
@@ -39,7 +39,7 @@ export function LogConsole(props: LogConsoleProps) {
   const caseSensitive = signal(false);
   const regex = signal(false);
   const showTimestamps = signal(!props.compact);
-  let scroll: ScrollHandle = null;
+  let editor: EditorRef | undefined;
 
   const visible = (): LogLine[] =>
     filterLogLines(props.tail.lines(), query(), {
@@ -50,7 +50,9 @@ export function LogConsole(props: LogConsoleProps) {
   // 新行进来时把视口钉在底部；暂停跟随（用户在看历史）就不动它。
   effect(() => {
     props.tail.lines();
-    if (props.tail.following()) scroll?.scrollToEnd({ animated: false });
+    if (!props.tail.following()) return;
+    const count = visible().length;
+    if (count > 0) editor?.scrollToLine(count - 1);
   });
 
   const header = () => (
@@ -75,7 +77,8 @@ export function LogConsole(props: LogConsoleProps) {
           tone="primary"
           onPress={() => {
             props.tail.setFollowing(true);
-            scroll?.scrollToEnd({ animated: false });
+            const count = visible().length;
+            if (count > 0) editor?.scrollToLine(count - 1);
             props.onPull();
           }}
         />
@@ -148,40 +151,29 @@ export function LogConsole(props: LogConsoleProps) {
       ) : props.tail.lines().length === 0 ? (
         <Text style={{ ...t.meta, padding: 12 }}>这个容器还没有日志输出。</Text>
       ) : (
-        <Scroll
-          ref={(node: ScrollRef) => {
-            scroll = node as unknown as ScrollHandle;
-          }}
+        <Editor
           style={{ flex: 1, minHeight: 0 }}
-        >
-          <View style={{ flexDirection: "column", paddingHorizontal: 12, paddingVertical: 4 }}>
-            {visible().map((line, index) => (
-              <Row gap={6} wrap style={{ alignItems: "flex-start" }}>
-                <Text
-                  style={{
-                    ...t.monoDim,
-                    fontSize: 10.5,
-                    minWidth: 34,
-                    textAlign: "right",
-                  }}
-                >
-                  {String(index + 1)}
-                </Text>
-                {showTimestamps() && line.ts.length > 0 ? (
-                  <Text style={{ ...t.monoDim, fontSize: 10.5 }}>{shortTime(line.ts)}</Text>
-                ) : null}
-                <Text style={{ ...t.mono, fontSize: 11 }}>{line.text.length > 0 ? line.text : " "}</Text>
-              </Row>
-            ))}
-          </View>
-        </Scroll>
+          ref={(ref) => (editor = ref)}
+          value={renderLogText(visible(), showTimestamps())}
+          readOnly
+          lineNumbers
+          softWrap={false}
+          folding={false}
+          activeLine={false}
+          completion={false}
+          highlighting={false}
+          fontSize={11}
+          lineHeight={17}
+          scrollBeyondLastLine={false}
+          accessibilityLabel="容器日志正文编辑器"
+          styles={{
+            content: { backgroundColor: c.bg(), padding: 6 },
+            line: { color: c.text() },
+            gutter: { backgroundColor: c.bg(), paddingRight: 6 },
+            lineNumber: { color: c.muted(), fontSize: 10 },
+          }}
+        />
       )}
     </View>
   );
-}
-
-/** `2026-11-30T02:13:45.123456789Z` → `02:13:45`：面板里秒级够了，日期占宽。 */
-export function shortTime(timestamp: string): string {
-  const matched = /T(\d{2}:\d{2}:\d{2})/.exec(timestamp);
-  return matched?.[1] ?? timestamp;
 }

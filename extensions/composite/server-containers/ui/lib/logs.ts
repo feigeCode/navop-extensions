@@ -218,3 +218,16 @@ export function createLogTail(options: { tail?: number; intervalMs?: number } = 
 
 /** 跟随器的类型：页面与页签之间传它的实例。 */
 export type LogTail = ReturnType<typeof createLogTail>;
+
+/** `2026-11-30T02:13:45.123456789Z` → `02:13:45`：秒级够了，日期只占宽。 */
+export function shortTime(timestamp: string): string {
+  const matched = /T(\d{2}:\d{2}:\d{2})/.exec(timestamp);
+  return matched?.[1] ?? timestamp;
+}
+
+/** 日志正文的纯文本：时间戳按需拼在行首，编辑器（只读）直接吃这个字符串。 */
+export function renderLogText(lines: LogLine[], showTimestamps: boolean): string {
+  return lines
+    .map((line) => (showTimestamps && line.ts.length > 0 ? `${shortTime(line.ts)} ${line.text}` : line.text))
+    .join("\n");
+}
