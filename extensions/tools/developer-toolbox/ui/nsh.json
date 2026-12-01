@@ -1,7 +1,7 @@
 {
-  "name": "开发者工具箱",
+  "name": "加解密",
   "id": "com.navop.tools.developer-toolbox",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "build": 1,
   "capabilities": {
     "host": true,

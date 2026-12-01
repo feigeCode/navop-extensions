@@ -2721,7 +2721,6 @@ test("hosts editor declares file-scoped cross-platform hosts permissions", () =>
   const nsh = JSON.parse(fs.readFileSync(path.join(extensionDir, "ui/nsh.json"), "utf8"));
   const windowsPath = "%SYSTEMROOT%\\System32\\drivers\\etc\\hosts";
   assert.deepEqual(manifest.permissions, [
-    "shell:exec",
     "fs:read:/etc",
     "fs:write:/etc",
     `fs:read:${windowsPath}`,

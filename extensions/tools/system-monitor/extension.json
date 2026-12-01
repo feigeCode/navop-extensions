@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "id": "com.navop.tools.system-monitor",
+  "name": "活动监视器",
+  "version": "0.1.0",
+  "publisher": "Navop",
+  "license": "Apache-2.0",
+  "description": "静态扩展（Static）：活动监视器展示本机 CPU、内存、磁盘、网络与进程曲线，采样自 top、vm_stat、iostat、df、netstat，支持按进程过滤、排序与结束进程；所有数据只在本机采集，不上传。 Static extension showing local CPU, memory, disk, network and process charts sampled from native diagnostics, with filtering, sorting and confirmed process termination.",
+  "engines": {
+    "onetcli": ">=0.24.5",
+    "nsh": "0.3.0"
+  },
+  "api": {
+    "extension": "1.0",
+    "shell": "1.0"
+  },
+  "permissions": [
+    "shell:exec",
+    "spawn:/usr/bin/top",
+    "spawn:/usr/bin/ps",
+    "spawn:/usr/bin/vm_stat",
+    "spawn:/usr/bin/sysctl",
+    "spawn:/usr/bin/iostat",
+    "spawn:/usr/bin/netstat",
+    "spawn:/usr/bin/df",
+    "spawn:/usr/bin/kill"
+  ],
+  "contributes": {
+    "shellApp": {
+      "title": "活动监视器",
+      "description": "本机资源曲线与进程管理，不经过 SSH。",
+      "entry": "ui/dist/bundle.js",
+      "icon": "icons/system-monitor.svg",
+      "backends": {},
+      "modules": [
+        "log"
+      ],
+      "category": "developer-tools",
+      "keywords": [
+        "activity monitor",
+        "system monitor",
+        "cpu",
+        "memory",
+        "process",
+        "disk",
+        "network",
+        "macos"
+      ]
+    }
+  }
+}

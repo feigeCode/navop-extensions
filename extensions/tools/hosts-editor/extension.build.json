@@ -9,5 +9,5 @@
   ],
   "releaseTagPrefix": "hosts-editor-v",
   "r2Prefix": "extensions/hosts-editor",
-  "published": false
+  "published": true
 }

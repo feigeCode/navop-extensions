@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "publisher": "Navop",
   "license": "Apache-2.0",
-  "description": "Static nsh text comparison tool with side-by-side and unified diffs, patch export, line ending and whitespace controls, and local-only processing. 静态文本对比工具，支持并排与统一差异视图、补丁导出、换行及空白选项，全部内容仅在本机处理。",
+  "description": "静态扩展（Static）：文本对比工具，按行高亮新增与删除，支持并排与行内视图、忽略空白与大小写选项，并对超大输入在分配矩阵前给出容量提示，避免整页卡死。 Static extension for side-by-side and inline text diffs with whitespace/case options and guardrails for very large inputs.",
   "categories": [
     "developer-tools"
   ],
@@ -16,16 +16,14 @@
     "compare"
   ],
   "engines": {
-    "onetcli": ">=1.2.3",
+    "onetcli": ">=0.24.5",
     "nsh": "0.3.0"
   },
   "api": {
     "extension": "1.0",
     "shell": "1.0"
   },
-  "permissions": [
-    "shell:exec"
-  ],
+  "permissions": [],
   "contributes": {
     "shellApp": {
       "title": "文本对比",

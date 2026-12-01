@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "id": "com.navop.tools.developer-toolbox",
-  "name": "开发者工具箱",
-  "version": "0.4.1",
+  "name": "加解密",
+  "version": "0.4.2",
   "publisher": "Navop",
   "license": "Apache-2.0",
-  "description": "Static nsh developer toolbox for local text codecs, cryptographic digests and HMAC, AES text encryption, and TOTP/HOTP generation. 静态开发工具箱，仅提供本机文本编码、摘要与 HMAC、AES 文本加密和 TOTP/HOTP 验证码工具，不访问网络，也不依赖外部运行时。",
+  "description": "静态扩展（Static）：编码摘要与 AES 加解密工具箱，包含 Base64/URL 编码、MD5/SHA 摘要与 AES 加解密，全部在本机计算，不出网、不落盘；OTP 验证码已拆分为独立扩展。 Static extension bundling text codecs, digests, and AES encryption entirely on-device, with OTP split into its own extension.",
   "categories": [
     "developer-tools"
   ],
@@ -13,39 +13,34 @@
     "codec",
     "base64",
     "crypto",
-    "aes",
-    "otp",
-    "totp"
+    "aes"
   ],
   "engines": {
-    "onetcli": ">=1.2.3",
+    "onetcli": ">=0.24.5",
     "nsh": "0.3.0"
   },
   "api": {
     "extension": "1.0",
     "shell": "1.0"
   },
-  "permissions": [
-    "shell:exec"
-  ],
+  "permissions": [],
   "contributes": {
     "shellApp": {
-      "title": "开发者工具箱",
-      "description": "编码摘要、AES 与 OTP 本地工具",
+      "title": "加解密",
+      "description": "编码摘要与 AES 加解密本地工具",
       "entry": "ui/dist/bundle.js",
       "category": "developer-tools",
       "keywords": [
         "codec",
         "base64",
         "crypto",
-        "aes",
-        "otp",
-        "totp"
+        "aes"
       ],
       "backends": {},
       "modules": [
         "log"
-      ]
+      ],
+      "icon": "icons/jiemi.svg"
     }
   }
 }
