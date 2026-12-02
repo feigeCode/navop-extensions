@@ -636,7 +636,9 @@ public final class GBase8sIpcServer {
             return "dbservername";
         }
         Object defaultValue = column.get("default");
-        return defaultValue == null ? "" : String.valueOf(defaultValue).trim();
+        return defaultValue == null
+            ? ""
+            : defaultLiteral(String.valueOf(column.get("raw_type")), String.valueOf(defaultValue));
     }
 
     private static String currentQualifier(String rawType) {
@@ -1653,6 +1655,32 @@ public final class GBase8sIpcServer {
         return value.replace("'", "''");
     }
 
+    private static String defaultLiteral(String type, String value) {
+        String literal = value.trim();
+        if (!isCharacterType(type) || literal.isEmpty() || isQuotedLiteral(literal)) {
+            return literal;
+        }
+        return "'" + sqlString(literal) + "'";
+    }
+
+    private static boolean isCharacterType(String type) {
+        String normalized = type == null ? "" : type.trim().toUpperCase(java.util.Locale.ROOT);
+        int qualifier = normalized.indexOf('(');
+        String base = (qualifier < 0 ? normalized : normalized.substring(0, qualifier)).trim();
+        return "CHAR".equals(base)
+            || "CHARACTER".equals(base)
+            || "VARCHAR".equals(base)
+            || "CHARACTER VARYING".equals(base)
+            || "NCHAR".equals(base)
+            || "NVARCHAR".equals(base)
+            || "LVARCHAR".equals(base)
+            || "TEXT".equals(base);
+    }
+
+    private static boolean isQuotedLiteral(String value) {
+        return value.length() >= 2 && value.startsWith("'") && value.endsWith("'");
+    }
+
     private String columnDefinition(JsonNode col) {
         String name = requiredText(col, "name");
         String type = requiredText(col, "type");
@@ -1662,7 +1690,7 @@ public final class GBase8sIpcServer {
             def.append(" NOT NULL");
         }
         if (col.has("default") && !col.path("default").isNull() && !col.path("default").asText("").isEmpty()) {
-            def.append(" DEFAULT ").append(col.path("default").asText());
+            def.append(" DEFAULT ").append(defaultLiteral(type, col.path("default").asText()));
         }
         return def.toString();
     }
