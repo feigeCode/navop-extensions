@@ -81,31 +81,56 @@ jobs:
           fi
 
           # CNB release synchronization requires the Git tag to exist first.
-          # Because --tags pushes the complete tag set, replace every CNB tag
-          # whose tag object was moved or recreated before pushing all tags.
-          declare -A remote_tag_oids=()
+          # Reconcile the tag set by comparing the commit each tag ultimately
+          # points at, not the tag object: annotated tags can carry different
+          # tag objects for the same commit, and CNB refuses to delete a tag
+          # that already has a Release attached. Such a stale tag must degrade
+          # to a warning instead of aborting the sync for every other tag.
+          declare -A remote_tag_commits=()
+          declare -A remote_tag_plain=()
           while read -r remote_oid remote_ref; do
-            remote_tag_oids["${remote_ref#refs/tags/}"]="$remote_oid"
-          done < <(git ls-remote --tags cnb | awk '$2 !~ /\^\{\}$/')
+            tag_name="${remote_ref#refs/tags/}"
+            if [[ "$tag_name" == *"^{}" ]]; then
+              remote_tag_commits["${tag_name%'^{}'}"]="$remote_oid"
+            else
+              remote_tag_plain["$tag_name"]="$remote_oid"
+            fi
+          done < <(git ls-remote --tags cnb)
+          # Lightweight tags have no peeled line; their only oid is the commit.
+          for tag_name in "${!remote_tag_plain[@]}"; do
+            if [ -z "${remote_tag_commits[$tag_name]-}" ]; then
+              remote_tag_commits["$tag_name"]="${remote_tag_plain[$tag_name]}"
+            fi
+          done
 
+          push_refs=()
           while read -r local_ref; do
             tag_name="${local_ref#refs/tags/}"
-            local_oid="$(git rev-parse "$local_ref")"
-            remote_oid="${remote_tag_oids[$tag_name]-}"
-            if [ -n "$remote_oid" ] && [ "$remote_oid" != "$local_oid" ]; then
-              echo "CNB tag ${tag_name} points to ${remote_oid}; replacing it with ${local_oid}"
-              git push cnb ":refs/tags/${tag_name}"
+            local_commit="$(git rev-parse "${local_ref}^{commit}")"
+            remote_commit="${remote_tag_commits[$tag_name]-}"
+            if [ -z "$remote_commit" ]; then
+              push_refs+=("$local_ref")
+            elif [ "$remote_commit" != "$local_commit" ]; then
+              echo "CNB tag ${tag_name} points to ${remote_commit}; replacing it with ${local_commit}"
+              if git push cnb ":refs/tags/${tag_name}"; then
+                push_refs+=("$local_ref")
+              else
+                echo "::warning::CNB refuses to move tag ${tag_name} (probably attached to an existing CNB release); leaving the CNB tag unchanged."
+              fi
             fi
           done < <(git for-each-ref --format='%(refname)' refs/tags)
 
-          # Push tags, retrying transient lock errors that can occur when
-          # several matrix jobs push the same tag set concurrently.
-          for attempt in 1 2 3; do
-            if git push cnb --tags; then
-              break
-            fi
-            echo "git push cnb --tags failed (attempt ${attempt}); retrying in 5s..."
-            sleep 5
+          # Push only the tags that are missing or were re-pointed above. A
+          # plain `git push cnb --tags` would also push every stale tag that
+          # CNB refuses to move, failing the whole run for unrelated releases.
+          for local_ref in ${push_refs[@]+"${push_refs[@]}"}; do
+            for attempt in 1 2 3; do
+              if git push cnb "$local_ref"; then
+                break
+              fi
+              echo "git push cnb ${local_ref} failed (attempt ${attempt}); retrying in 5s..."
+              sleep 5
+            done
           done
 
           wget -q https://cnb.cool/znb/mpgrm/-/releases/download/v0.1.0/mpgrm_linux_amd64.tar.gz
