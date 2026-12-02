@@ -548,11 +548,61 @@
       "id": "com.navop.server-containers",
       "kind": "composite",
       "name": "服务器容器",
-      "version": "0.3.9",
-      "release_tag": "server-containers-v0.3.9",
+      "version": "0.3.19",
+      "release_tag": "server-containers-v0.3.19",
       "description": "静态扩展（Static）：参考 motty 的多页签服务器工具，在一个扩展和面板中切换进程、Docker 容器、镜像、卷、网络、Compose 与 Kubernetes。容器支持日志及启动、停止、重启确认；其他页签提供过滤、刷新和清晰状态。 Static extension with switchable server-tool tabs for processes, Docker containers, images, volumes, networks, Compose and Kubernetes, including confirmed container actions, logs, filtering and refresh.",
       "file_extensions": [],
       "manifest": "server-containers/manifest.json"
+    },
+    {
+      "id": "com.navop.tools.developer-toolbox",
+      "kind": "composite",
+      "name": "加解密",
+      "version": "0.4.2",
+      "release_tag": "developer-toolbox-v0.4.2",
+      "description": "静态扩展（Static）：编码摘要与 AES 加解密工具箱，包含 Base64/URL 编码、MD5/SHA 摘要与 AES 加解密，全部在本机计算，不出网、不落盘；OTP 验证码已拆分为独立扩展。 Static extension bundling text codecs, digests, and AES encryption entirely on-device, with OTP split into its own extension.",
+      "file_extensions": [],
+      "manifest": "developer-toolbox/manifest.json"
+    },
+    {
+      "id": "com.navop.diff-tool",
+      "kind": "composite",
+      "name": "文本对比",
+      "version": "0.1.0",
+      "release_tag": "diff-tool-v0.1.0",
+      "description": "静态扩展（Static）：文本对比工具，按行高亮新增与删除，支持并排与行内视图、忽略空白与大小写选项，并对超大输入在分配矩阵前给出容量提示，避免整页卡死。 Static extension for side-by-side and inline text diffs with whitespace/case options and guardrails for very large inputs.",
+      "file_extensions": [],
+      "manifest": "diff-tool/manifest.json"
+    },
+    {
+      "id": "com.navop.hosts-editor",
+      "kind": "composite",
+      "name": "Hosts 编辑器",
+      "version": "0.1.0",
+      "release_tag": "hosts-editor-v0.1.0",
+      "description": "静态扩展（Static）：跨平台编辑 /etc/hosts 与 Windows hosts 文件，按条目解析地址、主机名与注释，可新增、修改、删除与排序；保存前逐条校验 IP 与主机名并区分系统条目，仅申请 hosts 文件本身的最小读写权限。 Static extension for editing macOS/Linux/Windows hosts files with per-entry validation and file-scoped permissions.",
+      "file_extensions": [],
+      "manifest": "hosts-editor/manifest.json"
+    },
+    {
+      "id": "com.navop.tools.otp",
+      "kind": "composite",
+      "name": "OTP 验证码",
+      "version": "0.1.0",
+      "release_tag": "otp-v0.1.0",
+      "description": "静态扩展（Static）：本地生成 TOTP / HOTP 一次性验证码，支持手动输入密钥、粘贴 otpauth URI 导入、自动识别位数与算法，并提供倒计时与剩余秒数提示；密钥与验证码只在扩展内计算，不联网、不写磁盘。 Static extension generating TOTP/HOTP codes locally with pasted otpauth URIs, algorithm autodetection, and a live countdown.",
+      "file_extensions": [],
+      "manifest": "otp/manifest.json"
+    },
+    {
+      "id": "com.navop.tools.system-monitor",
+      "kind": "composite",
+      "name": "活动监视器",
+      "version": "0.1.0",
+      "release_tag": "system-monitor-v0.1.0",
+      "description": "静态扩展（Static）：活动监视器展示本机 CPU、内存、磁盘、网络与进程曲线，采样自 top、vm_stat、iostat、df、netstat，支持按进程过滤、排序与结束进程；所有数据只在本机采集，不上传。 Static extension showing local CPU, memory, disk, network and process charts sampled from native diagnostics, with filtering, sorting and confirmed process termination.",
+      "file_extensions": [],
+      "manifest": "system-monitor/manifest.json"
     }
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "id": "otp",
+  "kind": "composite",
+  "language": "static",
+  "package": "otp",
+  "path": "extensions/tools/otp",
+  "targets": [
+    "universal"
+  ],
+  "releaseTagPrefix": "otp-v",
+  "r2Prefix": "extensions/otp",
+  "published": true
+}

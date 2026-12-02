@@ -2523,14 +2523,16 @@ test("nsh apps ship a single bundle and register every ui/pages route", () => {
     manifestSchema.definitions.shellApp.properties.modules.items.enum,
   );
   const removedModules = ["context", "theme", "i18n", "workbench"];
-  const ids = fs
-    .readdirSync(path.join(repoRoot, "extensions/composite"))
-    .filter((id) => fs.existsSync(path.join(repoRoot, "extensions/composite", id, "extension.json")))
-    .sort();
+  const ids = ["composite", "tools"].flatMap((group) =>
+    fs
+      .readdirSync(path.join(repoRoot, "extensions", group))
+      .filter((id) => fs.existsSync(path.join(repoRoot, "extensions", group, id, "extension.json")))
+      .map((id) => ({ group, id })),
+  );
 
   let checked = 0;
-  for (const id of ids) {
-    const extDir = path.join(repoRoot, "extensions/composite", id);
+  for (const { group, id } of ids) {
+    const extDir = path.join(repoRoot, "extensions", group, id);
     const manifest = JSON.parse(fs.readFileSync(path.join(extDir, "extension.json"), "utf8"));
     const contributes = manifest.contributes ?? {};
     const app = contributes.shellApp;
@@ -2653,6 +2655,81 @@ test("nsh apps ship a single bundle and register every ui/pages route", () => {
     checked += 1;
   }
   assert.ok(checked > 0, "expected at least one nsh app to check");
+});
+
+test("sync-marketplace excludes unpublished tools and updates published source metadata", () => {
+  const workdir = makeTempDir();
+  copyScript("sync-marketplace.mjs", workdir);
+  const existing = {
+    id: "com.example.published",
+    kind: "composite",
+    name: "Old name",
+    version: "0.0.1",
+    release_tag: "published-v0.0.1",
+    description: "stale",
+    file_extensions: [],
+    manifest: "published/manifest.json",
+  };
+  writeJson(path.join(workdir, "manifest.json"), {
+    schema_version: 2,
+    release_version: "keep-me",
+    extensions: [existing, { ...existing, id: "external", manifest: "external/manifest.json" }],
+  });
+  writeJson(path.join(workdir, "extensions/composite/published/extension.build.json"), {
+    id: "published",
+    kind: "composite",
+    path: "extensions/composite/published",
+    releaseTagPrefix: "published-v",
+  });
+  writeJson(path.join(workdir, "extensions/composite/published/extension.json"), {
+    id: "com.example.published",
+    name: "Published",
+    version: "1.2.3",
+    description: "current",
+  });
+  for (const id of ["developer-toolbox", "diff-tool", "hosts-editor"]) {
+    writeJson(path.join(workdir, `extensions/tools/${id}/extension.build.json`), {
+      id,
+      kind: "composite",
+      path: `extensions/tools/${id}`,
+      published: false,
+    });
+    writeJson(path.join(workdir, `extensions/tools/${id}/extension.json`), {
+      id: `com.navop.${id}`,
+      name: id,
+      version: "0.1.0",
+      description: "unpublished",
+    });
+  }
+  assert.throws(() => execFileSync(process.execPath, [path.join(workdir, "scripts/sync-marketplace.mjs"), "--check"], {
+    cwd: workdir,
+    stdio: "pipe",
+  }), /stale/);
+  execFileSync(process.execPath, [path.join(workdir, "scripts/sync-marketplace.mjs")], { cwd: workdir });
+  const actual = JSON.parse(fs.readFileSync(path.join(workdir, "manifest.json"), "utf8"));
+  assert.equal(actual.release_version, "keep-me");
+  assert.deepEqual(actual.extensions.map((entry) => entry.id), ["com.example.published", "external"]);
+  assert.equal(actual.extensions[0].version, "1.2.3");
+  assert.equal(actual.extensions[0].release_tag, "published-v1.2.3");
+  assert.equal(actual.extensions[0].description, "current");
+  execFileSync(process.execPath, [path.join(workdir, "scripts/sync-marketplace.mjs"), "--check"], { cwd: workdir });
+});
+
+test("hosts editor declares file-scoped cross-platform hosts permissions", () => {
+  const extensionDir = path.join(repoRoot, "extensions/tools/hosts-editor");
+  const manifest = JSON.parse(fs.readFileSync(path.join(extensionDir, "extension.json"), "utf8"));
+  const nsh = JSON.parse(fs.readFileSync(path.join(extensionDir, "ui/nsh.json"), "utf8"));
+  const windowsPath = "%SYSTEMROOT%\\System32\\drivers\\etc\\hosts";
+  assert.deepEqual(manifest.permissions, [
+    "shell:exec",
+    "fs:read:/etc",
+    "fs:write:/etc",
+    `fs:read:${windowsPath}`,
+    `fs:write:${windowsPath}`,
+  ]);
+  assert.deepEqual(nsh.capabilities.fs.read, ["/etc", windowsPath]);
+  assert.deepEqual(nsh.capabilities.fs.write, ["/etc", windowsPath]);
+  assert.ok(!manifest.permissions.some((permission) => permission.includes("drivers\\etc\\") && !permission.endsWith("\\hosts")));
 });
 
 // 旧世界:<ext>/tests/**/*.test.mjs 是扩展自己的 node 测试,由这条守卫真正
@@ -3756,6 +3833,45 @@ test("changed-extensions emits matrix entries only for changed extension paths",
       },
     ],
   });
+});
+
+test("changed-extensions discovers static tool extensions", () => {
+  const workdir = makeTempDir();
+  copyScript("changed-extensions.mjs", workdir);
+  for (const id of ["developer-toolbox", "diff-tool", "hosts-editor"]) {
+    writeJson(path.join(workdir, `extensions/tools/${id}/extension.build.json`), {
+      id,
+      kind: "composite",
+      language: "static",
+      package: id,
+      path: `extensions/tools/${id}`,
+      targets: ["universal"],
+    });
+    fs.writeFileSync(path.join(workdir, `extensions/tools/${id}/source.txt`), "base\n");
+  }
+  git(workdir, "init");
+  git(workdir, "add", ".");
+  git(workdir, "commit", "-m", "initial");
+  const base = git(workdir, "rev-parse", "HEAD").trim();
+  fs.writeFileSync(path.join(workdir, "extensions/tools/diff-tool/source.txt"), "changed\n");
+  fs.writeFileSync(path.join(workdir, "extensions/tools/hosts-editor/source.txt"), "changed\n");
+  git(workdir, "add", ".");
+  git(workdir, "commit", "-m", "split tools");
+  const head = git(workdir, "rev-parse", "HEAD").trim();
+
+  const output = execFileSync("node", [path.join(workdir, "scripts/changed-extensions.mjs"), base, head], {
+    cwd: workdir,
+    encoding: "utf8",
+  });
+  assert.deepEqual(JSON.parse(output).include.map((entry) => ({
+    extension: entry.extension,
+    kind: entry.kind,
+    language: entry.language,
+    os: entry.os,
+  })), [
+    { extension: "diff-tool", kind: "composite", language: "static", os: "ubuntu-latest" },
+    { extension: "hosts-editor", kind: "composite", language: "static", os: "ubuntu-latest" },
+  ]);
 });
 
 test("changed-extensions emits one Ubuntu test entry for Go extensions", () => {
@@ -5614,7 +5730,7 @@ function makeTempDir() {
 }
 
 function extensionBuildEntries() {
-  const roots = ["extensions/ipc", "extensions/remote-desktop", "extensions/mcp-helper", "extensions/acp-agent", "extensions/composite", "extensions/wasm", "extensions/language", "extensions/language-bundle"];
+  const roots = ["extensions/ipc", "extensions/remote-desktop", "extensions/mcp-helper", "extensions/acp-agent", "extensions/composite", "extensions/tools", "extensions/wasm", "extensions/language", "extensions/language-bundle"];
   const entries = [];
   for (const root of roots) {
     if (!fs.existsSync(path.join(repoRoot, root))) continue;
@@ -6105,7 +6221,7 @@ function createFailingRustc(workdir) {
 }
 
 function collectExtensionMetadata() {
-  return ["extensions/ipc", "extensions/remote-desktop", "extensions/mcp-helper", "extensions/acp-agent", "extensions/composite", "extensions/wasm"].flatMap((root) =>
+  return ["extensions/ipc", "extensions/remote-desktop", "extensions/mcp-helper", "extensions/acp-agent", "extensions/composite", "extensions/tools", "extensions/wasm"].flatMap((root) =>
     fs.existsSync(path.join(repoRoot, root)) ?
     fs
       .readdirSync(path.join(repoRoot, root))

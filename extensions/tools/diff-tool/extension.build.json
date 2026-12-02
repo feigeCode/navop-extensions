@@ -1,0 +1,13 @@
+{
+  "id": "diff-tool",
+  "kind": "composite",
+  "language": "static",
+  "package": "diff-tool",
+  "path": "extensions/tools/diff-tool",
+  "targets": [
+    "universal"
+  ],
+  "releaseTagPrefix": "diff-tool-v",
+  "r2Prefix": "extensions/diff-tool",
+  "published": true
+}

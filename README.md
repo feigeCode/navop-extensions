@@ -30,7 +30,9 @@ extensions/
     opengauss/    Rust openGauss IPC database driver
     oracle-go/    Go Oracle IPC database driver (pure Go, godror)
   tools/
-    developer-toolbox/ One developer toolbox: native JSON, codecs, AES, text diff, OTP and Hosts
+    developer-toolbox/ One developer toolbox: codecs, AES and OTP
+    diff-tool/        Standalone local text comparison and patch export
+    hosts-editor/     Standalone cross-platform hosts editor
   remote-desktop/
     rdp/          Rust RDP remote desktop provider
     rdp-helper/   Rust RDP helper binary (Cargo workspace)

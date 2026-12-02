@@ -1,11 +1,20 @@
 {
   "schema_version": 1,
   "id": "com.navop.tools.developer-toolbox",
-  "name": "开发工具",
-  "version": "0.4.0",
+  "name": "加解密",
+  "version": "0.4.2",
   "publisher": "Navop",
   "license": "Apache-2.0",
-  "description": "本机开发工具：JSON、文本编码与摘要、AES 加解密、文本对比、OTP 验证码和 Hosts 编辑，数据不离开本机。",
+  "description": "静态扩展（Static）：编码摘要与 AES 加解密工具箱，包含 Base64/URL 编码、MD5/SHA 摘要与 AES 加解密，全部在本机计算，不出网、不落盘；OTP 验证码已拆分为独立扩展。 Static extension bundling text codecs, digests, and AES encryption entirely on-device, with OTP split into its own extension.",
+  "categories": [
+    "developer-tools"
+  ],
+  "keywords": [
+    "codec",
+    "base64",
+    "crypto",
+    "aes"
+  ],
   "engines": {
     "onetcli": ">=0.24.5",
     "nsh": "0.3.0"
@@ -15,19 +24,25 @@
     "shell": "1.0"
   },
   "permissions": [
-    "shell:exec",
-    "fs:read:/etc",
-    "fs:write:/etc"
+    "shell:exec"
   ],
   "contributes": {
     "shellApp": {
-      "title": "开发工具",
-      "description": "JSON、编码、加解密、文本对比、OTP 与 Hosts 编辑。",
+      "title": "加解密",
+      "description": "编码摘要与 AES 加解密本地工具",
       "entry": "ui/dist/bundle.js",
+      "category": "developer-tools",
+      "keywords": [
+        "codec",
+        "base64",
+        "crypto",
+        "aes"
+      ],
       "backends": {},
-      "modules": ["log"],
-      "category": "text",
-      "keywords": ["json", "base64", "hash", "aes", "encrypt", "diff", "otp", "totp", "hotp", "hosts"]
+      "modules": [
+        "log"
+      ],
+      "icon": "icons/jiemi.svg"
     }
   }
 }

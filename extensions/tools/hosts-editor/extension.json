@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "id": "com.navop.hosts-editor",
+  "name": "Hosts 编辑器",
+  "version": "0.1.0",
+  "publisher": "Navop",
+  "license": "Apache-2.0",
+  "description": "静态扩展（Static）：跨平台编辑 /etc/hosts 与 Windows hosts 文件，按条目解析地址、主机名与注释，可新增、修改、删除与排序；保存前逐条校验 IP 与主机名并区分系统条目，仅申请 hosts 文件本身的最小读写权限。 Static extension for editing macOS/Linux/Windows hosts files with per-entry validation and file-scoped permissions.",
+  "categories": [
+    "developer-tools"
+  ],
+  "keywords": [
+    "hosts",
+    "dns",
+    "network",
+    "etc"
+  ],
+  "engines": {
+    "onetcli": ">=0.24.5",
+    "nsh": "0.3.0"
+  },
+  "api": {
+    "extension": "1.0",
+    "shell": "1.0"
+  },
+  "permissions": [
+    "shell:exec",
+    "fs:read:/etc",
+    "fs:write:/etc",
+    "fs:read:%SYSTEMROOT%\\System32\\drivers\\etc\\hosts",
+    "fs:write:%SYSTEMROOT%\\System32\\drivers\\etc\\hosts"
+  ],
+  "contributes": {
+    "shellApp": {
+      "title": "Hosts 编辑器",
+      "description": "macOS、Linux 与 Windows 系统 Hosts 文件编辑器",
+      "entry": "ui/dist/bundle.js",
+      "category": "developer-tools",
+      "keywords": [
+        "hosts",
+        "dns",
+        "network",
+        "etc"
+      ],
+      "backends": {},
+      "modules": [
+        "log"
+      ]
+    }
+  }
+}

@@ -1,53 +1,56 @@
-// 单一「开发工具」扩展：一个工具入口，多个任务页签；敏感权限由宿主在首次使用时申请。
-import { host, mount, Scroll, signal, Text, View } from "nsh";
-import { c, r, t } from "@navop/extension-kit/theme";
+import { host, mount, signal, Text, View } from "nsh";
+import { c, t } from "@navop/extension-kit/theme";
 import TextCodec from "./pages/text-codec/App";
 import PasswordCrypto from "./pages/password-crypto/App";
-import TextDiff from "./pages/text-diff/App";
-import Otp from "./pages/otp/App";
-import HostsEditor from "./pages/hosts-editor/App";
-import JsonTool from "./pages/json/App";
 
 const PAGES = [
-  { id: "json", label: "JSON", component: JsonTool },
-  { id: "codec", label: "编码 / 摘要", component: TextCodec },
-  { id: "crypto", label: "AES 加密", component: PasswordCrypto },
-  { id: "diff", label: "文本对比", component: TextDiff },
-  { id: "otp", label: "OTP 验证码", component: Otp },
-  { id: "hosts", label: "Hosts", component: HostsEditor },
+  { id: "text-codec", title: "编码 / 摘要", subtitle: "Base64 · Hex · URL · SHA · HMAC", render: TextCodec },
+  { id: "password-crypto", title: "AES 加密", subtitle: "AES-256-GCM · PBKDF2", render: PasswordCrypto },
 ] as const;
 type PageId = typeof PAGES[number]["id"];
+const route = host.params.route as string | undefined;
+const initial = PAGES.find((page) => page.id === route)?.id ?? "text-codec";
+let activePageSetter: (id: PageId) => void = () => {};
 
-export function DevTools() {
-  const initial = host.params.route;
-  const active = signal<PageId>(PAGES.some((page) => page.id === initial) ? initial as PageId : "json");
-  return <View style={{ flex: 1, minHeight: 0, flexDirection: "column", backgroundColor: c.bg() }}>
-    <View style={{ flexShrink: 0, borderBottomWidth: 1, borderBottomColor: c.line(), backgroundColor: c.panel() }}>
-      <Scroll horizontal style={{ flexShrink: 0 }}>
-        <View style={{ flexDirection: "row", paddingHorizontal: 12, gap: 4, height: 42, alignItems: "center" }}>
-          {PAGES.map((page) => <View
-            role="button"
-            accessibilityLabel={`工具页 ${page.label}`}
-            accessibilityState={{ selected: active() === page.id }}
-            onPress={() => active.set(page.id)}
-            hoverStyle={{ backgroundColor: c.hover() }}
-            style={{
-              height: 30, paddingHorizontal: 12, justifyContent: "center", borderRadius: r.control,
-              backgroundColor: active() === page.id ? c.hover() : "transparent",
-              borderBottomWidth: active() === page.id ? 2 : 0, borderBottomColor: c.accent(),
-            }}>
-            <Text style={{ fontSize: 12, fontWeight: active() === page.id ? "600" : "400", color: active() === page.id ? c.text() : c.muted() }}>{page.label}</Text>
-          </View>)}
-        </View>
-      </Scroll>
+function App() {
+  const active = signal<PageId>(initial);
+  const index = () => Math.max(0, PAGES.findIndex((page) => page.id === active()));
+  const current = () => PAGES[index()];
+  const select = (id: PageId) => active.set(id);
+  activePageSetter = select;
+  return <View style={{ flex: 1, minHeight: 0, backgroundColor: c.bg() }}>
+    <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: c.line(), gap: 9 }}>
+      <View style={{ gap: 2 }}>
+        <Text style={{ ...t.h1, fontSize: 16 }}>加解密</Text>
+        <Text style={t.meta}>编码摘要与 AES · 全部本机计算 · ⌘1 … ⌘2 切换</Text>
+      </View>
+      <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+        {PAGES.map((page, number) => <View
+          accessibilityLabel={`工具页 ${page.title}`}
+          role="button"
+          accessibilityState={{ selected: active() === page.id }}
+          style={{ paddingHorizontal: 10, paddingVertical: 7, gap: 1, borderRadius: 7,
+            borderWidth: 1, borderColor: active() === page.id ? c.accent() : c.line(),
+            backgroundColor: active() === page.id ? c.hover() : c.bg() }}
+          onPress={() => select(page.id)}>
+          <Text style={{ ...t.label, fontWeight: 600, color: active() === page.id ? c.accent() : c.text() }}>{`${number + 1}. ${page.title}`}</Text>
+          <Text style={{ ...t.meta, fontSize: 10 }}>{page.subtitle}</Text>
+        </View>)}
+      </View>
     </View>
-    <View style={{ flex: 1, minHeight: 0 }}>
-      {() => {
-        const Page = PAGES.find((page) => page.id === active())?.component ?? JsonTool;
-        return <Page />;
-      }}
-    </View>
+    <View style={{ flex: 1, minHeight: 0 }}>{current().render()}</View>
   </View>;
 }
-
-mount(DevTools);
+host.on("navop.event", (payload) => {
+  if (!payload || typeof payload !== "object") return;
+  const event = payload as { type?: string; payload?: { key?: string; modifiers?: string[] } };
+  if (event.type !== "key_down") return;
+  const key = event.payload?.key?.toLowerCase();
+  const mods = event.payload?.modifiers ?? [];
+  if (!key || !(mods.includes("command") || mods.includes("ctrl")) || !/^(?:digit|numpad)?[1-9]$/.test(key)) return;
+  const number = Number(key.slice(-1));
+  if (number > PAGES.length) return;
+  const page = PAGES[number - 1];
+  if (page) activePageSetter(page.id);
+});
+mount(App);

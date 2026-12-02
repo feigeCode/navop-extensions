@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "com.navop.diff-tool",
+  "name": "文本对比",
+  "version": "0.1.0",
+  "publisher": "Navop",
+  "license": "Apache-2.0",
+  "description": "静态扩展（Static）：文本对比工具，按行高亮新增与删除，支持并排与行内视图、忽略空白与大小写选项，并对超大输入在分配矩阵前给出容量提示，避免整页卡死。 Static extension for side-by-side and inline text diffs with whitespace/case options and guardrails for very large inputs.",
+  "categories": [
+    "developer-tools"
+  ],
+  "keywords": [
+    "diff",
+    "text",
+    "patch",
+    "compare"
+  ],
+  "engines": {
+    "onetcli": ">=0.24.5",
+    "nsh": "0.3.0"
+  },
+  "api": {
+    "extension": "1.0",
+    "shell": "1.0"
+  },
+  "permissions": [
+    "shell:exec"
+  ],
+  "contributes": {
+    "shellApp": {
+      "title": "文本对比",
+      "description": "独立文本对比工具",
+      "entry": "ui/dist/bundle.js",
+      "category": "developer-tools",
+      "keywords": [
+        "diff",
+        "text",
+        "patch",
+        "compare"
+      ],
+      "backends": {},
+      "modules": [
+        "log"
+      ]
+    }
+  }
+}

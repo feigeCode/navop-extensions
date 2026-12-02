@@ -1,0 +1,9 @@
+{
+  "name": "@navop-ext/hosts-editor-ui",
+  "private": true,
+  "type": "module",
+  "description": "独立 Hosts 编辑扩展的 nsh app。",
+  "dependencies": {
+    "@navop/extension-kit": "*"
+  }
+}

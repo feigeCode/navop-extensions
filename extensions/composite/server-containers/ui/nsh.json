@@ -1,8 +1,8 @@
 {
   "name": "服务器容器",
   "id": "com.navop.server-containers",
-  "version": "0.3.18",
-  "build": 21,
+  "version": "0.3.19",
+  "build": 22,
   "capabilities": {
     "host": true
   }

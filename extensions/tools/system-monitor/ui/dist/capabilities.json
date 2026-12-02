@@ -1,0 +1,1 @@
+{"network":{"hosts":[],"http":[]},"process":{"execute":["top","ps","vm_stat","sysctl","iostat","netstat","df","kill"],"exit":false,"env":[]},"fs":{"read":[],"write":[]},"statusBar":false,"clipboard":false,"picker":false,"host":["*"],"openUrl":false}

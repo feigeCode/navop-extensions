@@ -1,0 +1,9 @@
+{
+  "name": "@navop-ext/system-monitor-ui",
+  "private": true,
+  "type": "module",
+  "description": "本机 macOS 活动监视器（构建产物见 dist/）。",
+  "dependencies": {
+    "@navop/extension-kit": "*"
+  }
+}
