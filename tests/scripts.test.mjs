@@ -319,6 +319,8 @@ test("GBase8s Java IPC driver manifest exposes the full method surface", () => {
   assert.equal(driverJson.entry.env_from_config.GBASE8S_JDK_HOME, "extra_params.jdk_home");
   assert.equal(driverJson.dialect.identifier_quote_left, "");
   assert.equal(driverJson.dialect.identifier_quote_right, "");
+  assert.equal(driverJson.dialect.bool_true, "'t'");
+  assert.equal(driverJson.dialect.bool_false, "'f'");
   assert.ok(
     fs.existsSync(
       path.join(

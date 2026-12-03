@@ -1657,16 +1657,35 @@ public final class GBase8sIpcServer {
 
     private static String defaultLiteral(String type, String value) {
         String literal = value.trim();
+        if (isBooleanType(type)) {
+            return booleanDefaultLiteral(literal);
+        }
         if (!isCharacterType(type) || literal.isEmpty() || isQuotedLiteral(literal)) {
             return literal;
         }
         return "'" + sqlString(literal) + "'";
     }
 
+    private static String booleanDefaultLiteral(String literal) {
+        String value = isQuotedLiteral(literal)
+            ? literal.substring(1, literal.length() - 1)
+            : literal;
+        if ("t".equalsIgnoreCase(value) || "true".equalsIgnoreCase(value) || "1".equals(value)) {
+            return "'t'";
+        }
+        if ("f".equalsIgnoreCase(value) || "false".equalsIgnoreCase(value) || "0".equals(value)) {
+            return "'f'";
+        }
+        return literal;
+    }
+
+    private static boolean isBooleanType(String type) {
+        String base = baseType(type);
+        return "BOOLEAN".equals(base) || "BOOL".equals(base);
+    }
+
     private static boolean isCharacterType(String type) {
-        String normalized = type == null ? "" : type.trim().toUpperCase(java.util.Locale.ROOT);
-        int qualifier = normalized.indexOf('(');
-        String base = (qualifier < 0 ? normalized : normalized.substring(0, qualifier)).trim();
+        String base = baseType(type);
         return "CHAR".equals(base)
             || "CHARACTER".equals(base)
             || "VARCHAR".equals(base)
@@ -1675,6 +1694,12 @@ public final class GBase8sIpcServer {
             || "NVARCHAR".equals(base)
             || "LVARCHAR".equals(base)
             || "TEXT".equals(base);
+    }
+
+    private static String baseType(String type) {
+        String normalized = type == null ? "" : type.trim().toUpperCase(java.util.Locale.ROOT);
+        int qualifier = normalized.indexOf('(');
+        return (qualifier < 0 ? normalized : normalized.substring(0, qualifier)).trim();
     }
 
     private static boolean isQuotedLiteral(String value) {

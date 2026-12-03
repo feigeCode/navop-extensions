@@ -258,7 +258,7 @@ public class GBase8sIpcServerTest {
         assertFalse(dump.toString(), dump.has("error"));
         JsonNode statements = dump.get("result").get("statements");
         assertEquals(6, statements.size());
-        assertEquals("CREATE TABLE sample (id INTEGER NOT NULL, name VARCHAR(64) DEFAULT 'abc', created_at DATETIME YEAR TO FRACTION(3) DEFAULT current YEAR TO FRACTION(3), price DECIMAL(10,2) DEFAULT 0, PRIMARY KEY (id));", statements.get(0).asText());
+        assertEquals("CREATE TABLE sample (id INTEGER NOT NULL, name VARCHAR(64) DEFAULT 'abc', created_at DATETIME YEAR TO FRACTION(3) DEFAULT current YEAR TO FRACTION(3), price DECIMAL(10,2) DEFAULT 0, enabled BOOLEAN DEFAULT 't', PRIMARY KEY (id));", statements.get(0).asText());
         assertEquals("COMMENT ON TABLE sample IS 'Sample table comment';", statements.get(1).asText());
         assertEquals("COMMENT ON COLUMN sample.name IS 'Sample column comment';", statements.get(2).asText());
         assertEquals("CREATE INDEX zz_sample_name_id ON sample (name, id);", statements.get(3).asText());
@@ -336,7 +336,12 @@ public class GBase8sIpcServerTest {
                 + "{\"name\":\"gen_path\",\"type\":\"VARCHAR(200)\",\"default\":\"/\"},"
                 + "{\"name\":\"options\",\"type\":\"VARCHAR(1000)\",\"default\":\"it's \\\"auto\\\"\"},"
                 + "{\"name\":\"quoted\",\"type\":\"LVARCHAR(20)\",\"default\":\"'already quoted'\"},"
-                + "{\"name\":\"enabled\",\"type\":\"BOOLEAN\",\"default\":\"TRUE\"},"
+                + "{\"name\":\"enabled\",\"type\":\"BOOLEAN\",\"default\":\"t\"},"
+                + "{\"name\":\"disabled\",\"type\":\"BOOLEAN\",\"default\":\"F\"},"
+                + "{\"name\":\"quoted_enabled\",\"type\":\"BOOLEAN\",\"default\":\"'t'\"},"
+                + "{\"name\":\"legacy_enabled\",\"type\":\"BOOLEAN\",\"default\":\"true\"},"
+                + "{\"name\":\"numeric_enabled\",\"type\":\"BOOLEAN\",\"default\":\"1\"},"
+                + "{\"name\":\"numeric_disabled\",\"type\":\"BOOLEAN\",\"default\":\"0\"},"
                 + "{\"name\":\"gen_type\",\"type\":\"VARCHAR(1)\",\"default\":\"0\"},"
                 + "{\"name\":\"created_at\",\"type\":\"DATETIME YEAR TO FRACTION(5)\",\"default\":\"CURRENT YEAR TO FRACTION(5)\"},"
                 + "{\"name\":\"amount\",\"type\":\"DECIMAL(10,2)\",\"default\":\"0\"}"
@@ -347,7 +352,10 @@ public class GBase8sIpcServerTest {
             "CREATE TABLE testuser.gen_table (tpl_category VARCHAR(200) DEFAULT 'crud', "
                 + "frontend_type VARCHAR(50) DEFAULT 'vue', gen_path VARCHAR(200) DEFAULT '/', "
                 + "options VARCHAR(1000) DEFAULT 'it''s \"auto\"', quoted LVARCHAR(20) DEFAULT 'already quoted', "
-                + "enabled BOOLEAN DEFAULT TRUE, gen_type VARCHAR(1) DEFAULT '0', "
+                + "enabled BOOLEAN DEFAULT 't', disabled BOOLEAN DEFAULT 'f', "
+                + "quoted_enabled BOOLEAN DEFAULT 't', legacy_enabled BOOLEAN DEFAULT 't', "
+                + "numeric_enabled BOOLEAN DEFAULT 't', numeric_disabled BOOLEAN DEFAULT 'f', "
+                + "gen_type VARCHAR(1) DEFAULT '0', "
                 + "created_at DATETIME YEAR TO FRACTION(5) DEFAULT CURRENT YEAR TO FRACTION(5), "
                 + "amount DECIMAL(10,2) DEFAULT 0)",
             create.get("result").get("sql").asText()
@@ -597,11 +605,13 @@ public class GBase8sIpcServerTest {
                 statement.execute("INSERT INTO syscolumns VALUES (100, 2, 'name', 13, 64)");
                 statement.execute("INSERT INTO syscolumns VALUES (100, 3, 'created_at', 10, 2184)");
                 statement.execute("INSERT INTO syscolumns VALUES (100, 4, 'price', 5, 2562)");
+                statement.execute("INSERT INTO syscolumns VALUES (100, 5, 'enabled', 43, 1)");
                 statement.execute("CREATE TABLE syscolumnsext (tabid INT, colno INT, colname VARCHAR(64), coltypename2 VARCHAR(128))");
                 statement.execute("INSERT INTO syscolumnsext VALUES (100, 1, 'id', 'INTEGER')");
                 statement.execute("INSERT INTO syscolumnsext VALUES (100, 2, 'name', 'VARCHAR(64)')");
                 statement.execute("INSERT INTO syscolumnsext VALUES (100, 3, 'created_at', 'DATETIME YEAR TO FRACTION(3)')");
                 statement.execute("INSERT INTO syscolumnsext VALUES (100, 4, 'price', 'DECIMAL')");
+                statement.execute("INSERT INTO syscolumnsext VALUES (100, 5, 'enabled', 'BOOLEAN')");
                 statement.execute("CREATE TABLE sysdefaults (tabid INT, colno INT, type CHAR(1), default VARCHAR(255), class CHAR(1))");
                 statement.execute("INSERT INTO sysdefaults VALUES (100, 2, 'L', 'AAAAAw abc', 'T')");
                 // CURRENT defaults only record their kind ('C') in sysdefaults;
@@ -612,6 +622,7 @@ public class GBase8sIpcServerTest {
                 // headers ("AAA 0"); the old "AAAA" guard leaked them into the
                 // exported DDL as "DEFAULT AAA 0" (-201 syntax on re-import).
                 statement.execute("INSERT INTO sysdefaults VALUES (100, 4, 'L', 'AAA 0', 'T')");
+                statement.execute("INSERT INTO sysdefaults VALUES (100, 5, 'L', 't', 'T')");
                 statement.execute("CREATE TABLE syscomms (tabid INT, comments VARCHAR(255))");
                 statement.execute("INSERT INTO syscomms VALUES (100, 'Sample table comment')");
                 statement.execute("INSERT INTO syscomms VALUES (101, 'Sample view comment')");
