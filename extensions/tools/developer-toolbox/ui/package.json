@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Navop 扩展的 nsh app（构建产物见 dist/）。",
   "dependencies": {
-    "@navop/extension-kit": "*"
+    "@navop/extension-kit": "*",
+    "sm-crypto-v2": "^2.0.2"
   }
 }
