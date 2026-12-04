@@ -5,7 +5,7 @@
 ## 国密 SM
 
 - SM3：256 位摘要，输出十六进制。
-- SM4：ECB / CBC，PKCS#7 或无填充；明文按 UTF-8 编码，密文为十六进制。
+- SM4：ECB / CBC / OFB / CFB / CTR；填充 PKCS#7、无填充、Zeros、ANSI X9.23、ISO 10126；密钥与 IV 支持 HEX 或 16 字节 TEXT 输入，密文支持 HEX 或 Base64。
 - SM2：生成密钥对、由私钥导出公钥、签名与验签（r‖s 128 位 hex，默认 ZA=1234567812345678）、加解密（C1‖C3‖C2，C1 不带 04 前缀，解密也接受带前缀的密文）。
 - 密码学原语由 [`sm-crypto-v2`](https://github.com/Cubelrti/sm-crypto-v2)（MIT，基于 `@noble/curves`/`@noble/hashes`/`@noble/ciphers`）提供，扩展内只做参数校验、格式转换与界面。
 

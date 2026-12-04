@@ -6,7 +6,7 @@ import { Buffer } from "buffer";
 
 //#region \0nsh-app
 rt.target?.("0.8.0");
-rt.setup(null, null, null, null, "{\"id\":\"com.navop.tools.developer-toolbox\",\"name\":\"加解密\",\"version\":\"0.5.0\",\"build\":1,\"development\":true}");
+rt.setup(null, null, null, null, "{\"id\":\"com.navop.tools.developer-toolbox\",\"name\":\"加解密\",\"version\":\"0.6.0\",\"build\":1,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/theme.ts
@@ -1352,7 +1352,7 @@ const hexes$1 = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString
 * Convert byte array to hex string. Uses built-in function, when available.
 * @example bytesToHex(Uint8Array.from([0xca, 0xfe, 0x01, 0x23])) // 'cafe0123'
 */
-function bytesToHex$2(bytes) {
+function bytesToHex$3(bytes) {
 	abytes$1(bytes);
 	if (hasHexBuiltin$1) return bytes.toHex();
 	let hex = "";
@@ -1376,7 +1376,7 @@ function asciiToBase16$1(ch) {
 * Convert hex string to byte array. Uses built-in function, when available.
 * @example hexToBytes('cafe0123') // Uint8Array.from([0xca, 0xfe, 0x01, 0x23])
 */
-function hexToBytes$1(hex) {
+function hexToBytes$2(hex) {
 	if (typeof hex !== "string") throw new Error("hex string expected, got " + typeof hex);
 	if (hasHexBuiltin$1) return Uint8Array.fromHex(hex);
 	const hl = hex.length;
@@ -1475,14 +1475,14 @@ function hexToNumber$1(hex) {
 	return hex === "" ? _0n$3 : BigInt("0x" + hex);
 }
 function bytesToNumberBE(bytes) {
-	return hexToNumber$1(bytesToHex$2(bytes));
+	return hexToNumber$1(bytesToHex$3(bytes));
 }
 function bytesToNumberLE(bytes) {
 	abytes$1(bytes);
-	return hexToNumber$1(bytesToHex$2(Uint8Array.from(bytes).reverse()));
+	return hexToNumber$1(bytesToHex$3(Uint8Array.from(bytes).reverse()));
 }
 function numberToBytesBE$1(n, len) {
-	return hexToBytes$1(n.toString(16).padStart(len * 2, "0"));
+	return hexToBytes$2(n.toString(16).padStart(len * 2, "0"));
 }
 function numberToBytesLE(n, len) {
 	return numberToBytesBE$1(n, len).reverse();
@@ -1499,7 +1499,7 @@ function numberToBytesLE(n, len) {
 function ensureBytes(title, hex, expectedLength) {
 	let res;
 	if (typeof hex === "string") try {
-		res = hexToBytes$1(hex);
+		res = hexToBytes$2(hex);
 	} catch (e) {
 		throw new Error(title + " must be hex string or Uint8Array, cause: " + e);
 	}
@@ -1627,7 +1627,7 @@ function memoized(fn) {
 * @module
 */
 /** @deprecated moved to `@noble/curves/utils.js` */
-const bytesToHex$1 = bytesToHex$2;
+const bytesToHex$2 = bytesToHex$3;
 /** @deprecated moved to `@noble/curves/utils.js` */
 const concatBytes = concatBytes$1;
 /** @deprecated moved to `@noble/curves/utils.js` */
@@ -2987,7 +2987,7 @@ function weierstrassN(params, extraOpts = {}) {
 			return encodePoint(Point, this, isCompressed);
 		}
 		toHex(isCompressed = true) {
-			return bytesToHex$2(this.toBytes(isCompressed));
+			return bytesToHex$3(this.toBytes(isCompressed));
 		}
 		toString() {
 			return `<Point ${this.is0() ? "ZERO" : this.toHex()}>`;
@@ -3208,7 +3208,7 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
 			return new Signature(Fn.fromBytes(r), Fn.fromBytes(s), recid);
 		}
 		static fromHex(hex, format) {
-			return this.fromBytes(hexToBytes$1(hex), format);
+			return this.fromBytes(hexToBytes$2(hex), format);
 		}
 		addRecoveryBit(recovery) {
 			return new Signature(this.r, this.s, recovery);
@@ -3241,7 +3241,7 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
 		}
 		toBytes(format = defaultSigOpts_format) {
 			validateSigFormat(format);
-			if (format === "der") return hexToBytes$1(DER.hexFromSig(this));
+			if (format === "der") return hexToBytes$2(DER.hexFromSig(this));
 			const r = Fn.toBytes(this.r);
 			const s = Fn.toBytes(this.s);
 			if (format === "recovered") {
@@ -3251,7 +3251,7 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
 			return concatBytes$1(r, s);
 		}
 		toHex(format) {
-			return bytesToHex$2(this.toBytes(format));
+			return bytesToHex$3(this.toBytes(format));
 		}
 		assertValidity() {}
 		static fromCompact(hex) {
@@ -3267,13 +3267,13 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
 			return this.toBytes("der");
 		}
 		toDERHex() {
-			return bytesToHex$2(this.toBytes("der"));
+			return bytesToHex$3(this.toBytes("der"));
 		}
 		toCompactRawBytes() {
 			return this.toBytes("compact");
 		}
 		toCompactHex() {
-			return bytesToHex$2(this.toBytes("compact"));
+			return bytesToHex$3(this.toBytes("compact"));
 		}
 	}
 	const bits2int = ecdsaOpts.bits2int || function bits2int_def(bytes) {
@@ -3544,7 +3544,7 @@ function asciiToBase16(ch) {
 * Convert hex string to byte array. Uses built-in function, when available.
 * @example hexToBytes('cafe0123') // Uint8Array.from([0xca, 0xfe, 0x01, 0x23])
 */
-function hexToBytes(hex) {
+function hexToBytes$1(hex) {
 	if (typeof hex !== "string") throw new Error("hex string expected, got " + typeof hex);
 	if (hasHexBuiltin) return Uint8Array.fromHex(hex);
 	const hl = hex.length;
@@ -4056,7 +4056,7 @@ var u8a = (a) => a instanceof Uint8Array;
 var createView = (arr) => new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
 if (!(new Uint8Array(new Uint32Array([287454020]).buffer)[0] === 68)) throw new Error("Non little-endian hardware is not supported");
 var hexes = Array.from({ length: 256 }, (v, i) => i.toString(16).padStart(2, "0"));
-function bytesToHex(bytes) {
+function bytesToHex$1(bytes) {
 	if (!u8a(bytes)) throw new Error("Uint8Array expected");
 	let hex = "";
 	for (let i = 0; i < bytes.length; i++) hex += hexes[bytes[i]];
@@ -4378,8 +4378,8 @@ function generateKeyPairHex(str) {
 	const privateKey = str ? numberToBytesBE(mod(BigInt(str), sm2Curve.CURVE.n - ONE) + ONE, 32) : sm2Curve.utils.randomPrivateKey();
 	const publicKey = sm2Curve.getPublicKey(privateKey, false);
 	return {
-		privateKey: leftPad(bytesToHex$1(privateKey), 64),
-		publicKey: leftPad(bytesToHex$1(publicKey), 64)
+		privateKey: leftPad(bytesToHex$2(privateKey), 64),
+		publicKey: leftPad(bytesToHex$2(publicKey), 64)
 	};
 }
 function compressPublicKeyHex(s) {
@@ -4393,7 +4393,7 @@ function compressPublicKeyHex(s) {
 }
 function utf8ToHex(input) {
 	const bytes = strToU8(input);
-	return bytesToHex$1(bytes);
+	return bytesToHex$2(bytes);
 }
 function leftPad(input, num) {
 	if (input.length >= num) return input;
@@ -4477,9 +4477,9 @@ function sm32(input, options) {
 		let key = options.key;
 		if (!key) throw new Error("invalid key");
 		key = typeof key === "string" ? hexToArray(key) : key;
-		return bytesToHex(hmac(sm3, key, input));
+		return bytesToHex$1(hmac(sm3, key, input));
 	}
-	return bytesToHex(sm3(input));
+	return bytesToHex$1(sm3(input));
 }
 function kdf(z, keylen, iv) {
 	z = typeof z === "string" ? utf8ToArray(z) : z;
@@ -4542,9 +4542,9 @@ function doEncrypt(msg, publicKey, cipherMode = 1, options) {
 	const p = publicKeyPoint.multiply(k);
 	const x2 = hexToArray(leftPad(numberToHexUnpadded(p.x), 64));
 	const y2 = hexToArray(leftPad(numberToHexUnpadded(p.y), 64));
-	const c3 = bytesToHex(sm3(concatBytes(x2, msgArr, y2)));
+	const c3 = bytesToHex$1(sm3(concatBytes(x2, msgArr, y2)));
 	xorCipherStream(x2, y2, msgArr);
-	const c2 = bytesToHex(msgArr);
+	const c2 = bytesToHex$1(msgArr);
 	if (options?.asn1) {
 		const point = sm2Curve.ProjectivePoint.fromHex(keypair.publicKey);
 		return cipherMode === C1C2C3 ? encodeEnc(point.x, point.y, c2, c3) : encodeEnc(point.x, point.y, c3, c2);
@@ -4661,7 +4661,7 @@ function getZ(publicKey, userId = "1234567812345678") {
 }
 function getHash(hashHex, publicKey, userId = "1234567812345678") {
 	const z = getZ(publicKey, userId);
-	return bytesToHex(sm3(concatBytes(z, typeof hashHex === "string" ? hexToArray(hashHex) : hashHex)));
+	return bytesToHex$1(sm3(concatBytes(z, typeof hashHex === "string" ? hexToArray(hashHex) : hashHex)));
 }
 function precomputePublicKey(publicKey, windowSize) {
 	const point = sm2Curve.ProjectivePoint.fromHex(publicKey);
@@ -4669,7 +4669,7 @@ function precomputePublicKey(publicKey, windowSize) {
 }
 function getPublicKeyFromPrivateKey(privateKey) {
 	const pubKey = sm2Curve.getPublicKey(privateKey, false);
-	return leftPad(bytesToHex$1(pubKey), 64);
+	return leftPad(bytesToHex$2(pubKey), 64);
 }
 function getPoint() {
 	const keypair = generateKeyPairHex();
@@ -4689,7 +4689,7 @@ __export(sm4_exports, {
 });
 var DECRYPT = 0;
 var ROUND = 32;
-var BLOCK = 16;
+var BLOCK$1 = 16;
 var Sbox = Uint8Array.from([
 	214,
 	144,
@@ -5070,7 +5070,7 @@ function sms4KeyExt(key, roundKey, cryptFlag) {
 }
 function decodeHex(data, name) {
 	try {
-		return hexToBytes(data);
+		return hexToBytes$1(data);
 	} catch {
 		throw new Error(`${name} is invalid`);
 	}
@@ -5139,16 +5139,16 @@ function sm4Gcm(inArray, key, ivArray, aadArray, cryptFlag, tagArray) {
 	const outArray = new Uint8Array(inArray.length);
 	let point = 0;
 	let restLen = inArray.length;
-	while (restLen >= BLOCK) {
-		const blockOut = new Uint8Array(BLOCK);
+	while (restLen >= BLOCK$1) {
+		const blockOut = new Uint8Array(BLOCK$1);
 		sms4Crypt(counter, blockOut, roundKey);
-		for (let i = 0; i < BLOCK && i < restLen; i++) outArray[point + i] = inArray[point + i] ^ blockOut[i];
+		for (let i = 0; i < BLOCK$1 && i < restLen; i++) outArray[point + i] = inArray[point + i] ^ blockOut[i];
 		incrementCounter(counter);
-		point += BLOCK;
-		restLen -= BLOCK;
+		point += BLOCK$1;
+		restLen -= BLOCK$1;
 	}
 	if (restLen > 0) {
-		const blockOut = new Uint8Array(BLOCK);
+		const blockOut = new Uint8Array(BLOCK$1);
 		sms4Crypt(counter, blockOut, roundKey);
 		for (let i = 0; i < restLen; i++) outArray[point + i] = inArray[point + i] ^ blockOut[i];
 	}
@@ -5166,11 +5166,11 @@ var blockOutput = /* @__PURE__ */ new Uint8Array(16);
 function sm4(inArray, key, cryptFlag, options = {}) {
 	let { padding = "pkcs#7", mode, iv, output, associatedData, tag } = options;
 	if (typeof key === "string") key = decodeHex(key, "key");
-	if (key.length !== BLOCK) throw new Error("key is invalid");
+	if (key.length !== BLOCK$1) throw new Error("key is invalid");
 	if (mode === "cbc" || mode === "gcm") {
 		if (iv == null) throw new Error(`iv is required for ${mode} mode`);
 		if (typeof iv === "string") iv = decodeHex(iv, "iv");
-		if (mode === "cbc" ? iv.length !== BLOCK : iv.length === 0) throw new Error("iv is invalid");
+		if (mode === "cbc" ? iv.length !== BLOCK$1 : iv.length === 0) throw new Error("iv is invalid");
 	}
 	if (mode === "gcm") {
 		const keyArray = Uint8Array.from(key);
@@ -5187,8 +5187,8 @@ function sm4(inArray, key, cryptFlag, options = {}) {
 			output: result.output,
 			tag: result.tag
 		} : {
-			output: bytesToHex(result.output),
-			tag: bytesToHex(result.tag)
+			output: bytesToHex$1(result.output),
+			tag: bytesToHex$1(result.tag)
 		};
 		return output === "array" ? result.output : arrayToUtf8(result.output);
 	}
@@ -5197,7 +5197,7 @@ function sm4(inArray, key, cryptFlag, options = {}) {
 		else inArray = hexToArray(inArray);
 	} else inArray = Uint8Array.from(inArray);
 	if ((padding === "pkcs#5" || padding === "pkcs#7") && cryptFlag !== DECRYPT) {
-		const paddingCount = BLOCK - inArray.length % BLOCK;
+		const paddingCount = BLOCK$1 - inArray.length % BLOCK$1;
 		const newArray = new Uint8Array(inArray.length + paddingCount);
 		newArray.set(inArray, 0);
 		for (let i = 0; i < paddingCount; i++) newArray[inArray.length + i] = paddingCount;
@@ -5209,13 +5209,13 @@ function sm4(inArray, key, cryptFlag, options = {}) {
 	let lastVector = iv;
 	let restLen = inArray.length;
 	let point = 0;
-	while (restLen >= BLOCK) {
+	while (restLen >= BLOCK$1) {
 		const input = inArray.subarray(point, point + 16);
 		if (mode === "cbc") {
-			for (let i = 0; i < BLOCK; i++) if (cryptFlag !== DECRYPT) input[i] ^= lastVector[i];
+			for (let i = 0; i < BLOCK$1; i++) if (cryptFlag !== DECRYPT) input[i] ^= lastVector[i];
 		}
 		sms4Crypt(input, blockOutput, roundKey);
-		for (let i = 0; i < BLOCK; i++) {
+		for (let i = 0; i < BLOCK$1; i++) {
 			if (mode === "cbc") {
 				if (cryptFlag === DECRYPT) blockOutput[i] ^= lastVector[i];
 			}
@@ -5225,8 +5225,8 @@ function sm4(inArray, key, cryptFlag, options = {}) {
 			if (cryptFlag !== DECRYPT) lastVector = blockOutput;
 			else lastVector = input;
 		}
-		restLen -= BLOCK;
-		point += BLOCK;
+		restLen -= BLOCK$1;
+		point += BLOCK$1;
 	}
 	if ((padding === "pkcs#5" || padding === "pkcs#7") && cryptFlag === DECRYPT) {
 		const len = outArray.length;
@@ -5235,7 +5235,7 @@ function sm4(inArray, key, cryptFlag, options = {}) {
 		outArray = outArray.slice(0, len - paddingCount);
 	}
 	if (output !== "array") {
-		if (cryptFlag !== DECRYPT) return bytesToHex(outArray);
+		if (cryptFlag !== DECRYPT) return bytesToHex$1(outArray);
 		else return arrayToUtf8(outArray);
 	} else return outArray;
 }
@@ -5251,7 +5251,9 @@ function decrypt(inArray, key, options = {}) {
 //#region pages/sm-crypto/sm.ts
 /** GM/T 0003 默认用户标识。 */
 const DEFAULT_USER_ID = "1234567812345678";
+const BLOCK = 16;
 const HEX = /^[0-9a-fA-F]*$/;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8");
 function compactHex(value) {
@@ -5265,6 +5267,16 @@ function requireHex(value, label) {
 function requireBytes(value, bytes, label) {
 	const hex = requireHex(value, label);
 	if (hex.length !== bytes * 2) throw new Error(`${label}必须是 ${bytes} 字节（${bytes * 2} 位十六进制）。`);
+	return hex;
+}
+function hexToBytes(hex) {
+	const bytes = new Uint8Array(hex.length / 2);
+	for (let index = 0; index < bytes.length; index += 1) bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+	return bytes;
+}
+function bytesToHex(bytes) {
+	let hex = "";
+	for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
 	return hex;
 }
 function normalizePrivateKey(value) {
@@ -5350,56 +5362,221 @@ function decryptText(ciphertext, privateKey) {
 	if (!valid) throw new Error("密文格式无效：需要 C1‖C3‖C2 十六进制，C1 可带 04 前缀。");
 	throw new Error("解密失败：私钥不匹配或密文已被篡改。");
 }
-function normalizeSm4Key(value) {
-	return requireBytes(value, 16, "SM4 密钥");
-}
-function normalizeSm4Iv(value) {
-	return requireBytes(value, 16, "SM4 IV");
-}
-function sm4Padding(padding) {
-	return padding === "none" ? "none" : "pkcs#7";
-}
-/** SM4 加密；明文按 UTF-8 编码，输出小写 hex。 */
-function sm4Encrypt(plain, keyHex, options) {
-	const key = normalizeSm4Key(keyHex);
-	const iv = options.mode === "cbc" ? normalizeSm4Iv(options.iv ?? "") : void 0;
-	const padding = sm4Padding(options.padding);
-	if (padding === "none" && encoder.encode(plain).length % 16 !== 0) throw new Error("无填充模式要求 UTF-8 明文字节数是 16 的倍数。");
-	try {
-		const output = sm4_exports.encrypt(plain, key, {
-			mode: options.mode,
-			iv,
-			padding
-		});
-		return typeof output === "string" ? output.toLowerCase() : "";
-	} catch {
-		throw new Error("SM4 加密失败，请检查密钥与 IV。");
+/** 解析 SM4 密钥 / IV：TEXT 按 UTF-8 取 16 字节，HEX 要求 32 位。 */
+function parseSecretBytes(value, format, label) {
+	if (format === "text") {
+		const bytes = new Uint8Array(encoder.encode(value));
+		if (bytes.length !== BLOCK) throw new Error(`${label}按 TEXT 输入时必须正好 16 字节（当前 ${bytes.length} 字节）。`);
+		return bytes;
 	}
+	return hexToBytes(requireBytes(value, BLOCK, label));
 }
-/** SM4 解密；密文为 hex，按 UTF-8 输出文本。 */
-function sm4Decrypt(cipherHex, keyHex, options) {
-	const key = normalizeSm4Key(keyHex);
-	const iv = options.mode === "cbc" ? normalizeSm4Iv(options.iv ?? "") : void 0;
-	const hex = requireHex(cipherHex, "SM4 密文");
-	if (hex.length % 32 !== 0) throw new Error("SM4 密文长度必须是 16 字节的整数倍。");
-	const padding = sm4Padding(options.padding);
-	if (padding === "none" && hex.length === 0) throw new Error("无填充模式需要至少一个分组的密文。");
-	try {
-		const output = sm4_exports.decrypt(hex, key, {
-			mode: options.mode,
-			iv,
-			padding
-		});
-		return typeof output === "string" ? output : "";
-	} catch {
-		throw new Error("解密失败：密钥、IV 不匹配或密文已损坏。");
+function encodeData(bytes, format) {
+	return format === "base64" ? Buffer.from(bytes).toString("base64") : bytesToHex(bytes);
+}
+function decodeData(value, format, label) {
+	if (format === "hex") return hexToBytes(requireHex(value, label));
+	const compact = value.replace(/\s+/g, "");
+	if (compact.length === 0 || compact.length % 4 !== 0 || !BASE64.test(compact)) throw new Error(`${label}必须是合法的 Base64。`);
+	const bytes = new Uint8Array(Buffer.from(compact, "base64"));
+	if (bytes.length === 0) throw new Error(`${label}不能为空。`);
+	return bytes;
+}
+/** 按填充方案补足到 16 字节；Zeros 仅在未对齐时补 0，其余方案总补齐一个分组。 */
+function padPlain(bytes, padding) {
+	if (padding === "none") {
+		if (bytes.length % BLOCK !== 0) throw new Error("无填充模式要求 UTF-8 明文字节数是 16 的倍数。");
+		return bytes;
 	}
+	if (padding === "zeros") {
+		const rest = bytes.length % BLOCK;
+		if (rest === 0) return bytes;
+		const out = new Uint8Array(bytes.length + BLOCK - rest);
+		out.set(bytes);
+		return out;
+	}
+	const count = BLOCK - bytes.length % BLOCK;
+	const out = new Uint8Array(bytes.length + count);
+	out.set(bytes);
+	if (padding === "pkcs7") out.fill(count, bytes.length);
+	else if (padding === "iso10126") {
+		out.set(new Uint8Array(randomBytes(count - 1)), bytes.length);
+		out[out.length - 1] = count;
+	} else out[out.length - 1] = count;
+	return out;
+}
+function unpadPlain(bytes, padding) {
+	if (padding === "none") return bytes;
+	if (padding === "zeros") {
+		let end = bytes.length;
+		while (end > 0 && bytes[end - 1] === 0) end -= 1;
+		return bytes.slice(0, end);
+	}
+	const count = bytes[bytes.length - 1];
+	if (count < 1 || count > BLOCK || count > bytes.length) throw new Error("填充校验失败：密文填充不合法。");
+	if (padding === "pkcs7") {
+		for (let index = bytes.length - count; index < bytes.length; index += 1) if (bytes[index] !== count) throw new Error("填充校验失败：PKCS#7 填充不匹配。");
+	} else if (padding === "ansix923") {
+		for (let index = bytes.length - count; index < bytes.length - 1; index += 1) if (bytes[index] !== 0) throw new Error("填充校验失败：ANSI X9.23 填充不匹配。");
+	}
+	return bytes.slice(0, bytes.length - count);
+}
+function cryptBlock(bytes, key, mode, iv, encrypt) {
+	const options = {
+		mode,
+		padding: "none",
+		output: "array",
+		...iv === void 0 ? {} : { iv }
+	};
+	return encrypt ? new Uint8Array(sm4_exports.encrypt(bytes, key, options)) : new Uint8Array(sm4_exports.decrypt(bytes, key, options));
+}
+/** 单分组 SM4 加密，流模式用它逐块生成密钥流。 */
+function encryptBlock(block, key) {
+	return new Uint8Array(sm4_exports.encrypt(block, key, {
+		padding: "none",
+		output: "array"
+	}));
+}
+/** OFB / CFB / CTR 遵循 NIST SP 800-38A，分组运算由 sm-crypto-v2 提供。 */
+function cryptStream(bytes, key, mode, iv, encrypt) {
+	const out = new Uint8Array(bytes.length);
+	if (mode === "ctr") {
+		const counter = new Uint8Array(iv);
+		for (let offset = 0; offset < bytes.length; offset += BLOCK) {
+			const stream = encryptBlock(counter, key);
+			const size = Math.min(BLOCK, bytes.length - offset);
+			for (let index = 0; index < size; index += 1) out[offset + index] = bytes[offset + index] ^ stream[index];
+			for (let index = 15; index >= 0; index -= 1) {
+				counter[index] = counter[index] + 1 & 255;
+				if (counter[index] !== 0) break;
+			}
+		}
+		return out;
+	}
+	let feedback = new Uint8Array(iv);
+	for (let offset = 0; offset < bytes.length; offset += BLOCK) {
+		const stream = encryptBlock(feedback, key);
+		const size = Math.min(BLOCK, bytes.length - offset);
+		if (mode === "ofb") {
+			feedback = stream;
+			for (let index = 0; index < size; index += 1) out[offset + index] = bytes[offset + index] ^ stream[index];
+			continue;
+		}
+		const next = new Uint8Array(BLOCK);
+		for (let index = 0; index < size; index += 1) {
+			out[offset + index] = bytes[offset + index] ^ stream[index];
+			next[index] = encrypt ? out[offset + index] : bytes[offset + index];
+		}
+		feedback = next;
+	}
+	return out;
+}
+function secretFor(options) {
+	return options.mode === "ecb" ? void 0 : parseSecretBytes(options.iv ?? "", options.ivFormat ?? "hex", "SM4 IV");
+}
+/** SM4 加密；明文按 UTF-8 编码，密文按 dataFormat 输出（默认 hex）。 */
+function sm4Encrypt(plain, keyInput, options) {
+	const key = parseSecretBytes(keyInput, options.keyFormat ?? "hex", "SM4 密钥");
+	const iv = secretFor(options);
+	const bytes = encoder.encode(plain);
+	let cipher;
+	if (options.mode === "ecb" || options.mode === "cbc") cipher = cryptBlock(padPlain(bytes, options.padding), key, options.mode, iv, true);
+	else {
+		if (bytes.length === 0) throw new Error("明文不能为空。");
+		cipher = cryptStream(bytes, key, options.mode, iv, true);
+	}
+	return encodeData(cipher, options.dataFormat ?? "hex");
+}
+/** SM4 解密；密文按 dataFormat 解析（默认 hex），明文按 UTF-8 输出。 */
+function sm4Decrypt(cipherInput, keyInput, options) {
+	const key = parseSecretBytes(keyInput, options.keyFormat ?? "hex", "SM4 密钥");
+	const iv = secretFor(options);
+	const cipher = decodeData(cipherInput, options.dataFormat ?? "hex", "SM4 密文");
+	let plain;
+	if (options.mode === "ecb" || options.mode === "cbc") {
+		if (cipher.length % BLOCK !== 0) throw new Error("SM4 密文长度必须是 16 字节的整数倍。");
+		plain = unpadPlain(cryptBlock(cipher, key, options.mode, iv, false), options.padding);
+	} else plain = cryptStream(cipher, key, options.mode, iv, false);
+	return decoder.decode(plain);
 }
 
 //#endregion
 //#region pages/sm-crypto/App.tsx
 const DEFAULT_SM4_KEY = "0123456789abcdeffedcba9876543210";
 const DEFAULT_SM4_IV = "000102030405060708090a0b0c0d0e0f";
+const DEFAULT_SM4_TEXT_KEY = "navop-sm4-key-01";
+const DEFAULT_SM4_TEXT_IV = "navop-sm4-iv-001";
+const SM4_MODE_OPTIONS = [
+	{
+		value: "ecb",
+		label: "ECB"
+	},
+	{
+		value: "cbc",
+		label: "CBC"
+	},
+	{
+		value: "ofb",
+		label: "OFB"
+	},
+	{
+		value: "cfb",
+		label: "CFB"
+	},
+	{
+		value: "ctr",
+		label: "CTR"
+	}
+];
+const SM4_PADDING_OPTIONS = [
+	{
+		value: "pkcs7",
+		label: "PKCS#7"
+	},
+	{
+		value: "none",
+		label: "无填充"
+	},
+	{
+		value: "zeros",
+		label: "Zeros"
+	},
+	{
+		value: "ansix923",
+		label: "ANSI X9.23"
+	},
+	{
+		value: "iso10126",
+		label: "ISO 10126"
+	}
+];
+const SM4_KEY_FORMAT_OPTIONS = [{
+	value: "hex",
+	label: "HEX",
+	testLabel: "密钥格式 HEX"
+}, {
+	value: "text",
+	label: "TEXT",
+	testLabel: "密钥格式 TEXT"
+}];
+const SM4_IV_FORMAT_OPTIONS = [{
+	value: "hex",
+	label: "HEX",
+	testLabel: "IV 格式 HEX"
+}, {
+	value: "text",
+	label: "TEXT",
+	testLabel: "IV 格式 TEXT"
+}];
+const SM4_DATA_FORMAT_OPTIONS = [{
+	value: "hex",
+	label: "HEX",
+	testLabel: "密文格式 HEX"
+}, {
+	value: "base64",
+	label: "BASE64",
+	testLabel: "密文格式 BASE64"
+}];
 const TABS = [
 	{
 		value: "sm3",
@@ -5525,6 +5702,9 @@ function App$1() {
 	const sm4Padding = signal("pkcs7");
 	const sm4Key = signal(DEFAULT_SM4_KEY);
 	const sm4Iv = signal(DEFAULT_SM4_IV);
+	const sm4KeyFormat = signal("hex");
+	const sm4IvFormat = signal("hex");
+	const sm4DataFormat = signal("hex");
 	const sm4Input = signal("");
 	const sm4Output = signal("");
 	const sm2Private = signal("");
@@ -5561,7 +5741,10 @@ function App$1() {
 			const options = {
 				mode: sm4Mode(),
 				iv: sm4Iv(),
-				padding: sm4Padding()
+				padding: sm4Padding(),
+				keyFormat: sm4KeyFormat(),
+				ivFormat: sm4IvFormat(),
+				dataFormat: sm4DataFormat()
 			};
 			const output = sm4Direction() === "encrypt" ? sm4Encrypt(sm4Input(), sm4Key(), options) : sm4Decrypt(sm4Input(), sm4Key(), options);
 			if (!output) throw new Error(sm4Direction() === "encrypt" ? "明文为空，无法加密。" : "解密结果为空，请检查密文。");
@@ -5785,8 +5968,24 @@ function App$1() {
 			return __nsh_hv6;
 		})();
 	}
+	function changeSm4KeyFormat(value) {
+		sm4KeyFormat.set(value);
+		sm4Key.set(value === "hex" ? DEFAULT_SM4_KEY : DEFAULT_SM4_TEXT_KEY);
+		sm4Output.set("");
+		resetStatus();
+	}
+	function changeSm4IvFormat(value) {
+		sm4IvFormat.set(value);
+		sm4Iv.set(value === "hex" ? DEFAULT_SM4_IV : DEFAULT_SM4_TEXT_IV);
+		sm4Output.set("");
+		resetStatus();
+	}
 	function renderSm4() {
+		const stream = sm4Mode() !== "ecb" && sm4Mode() !== "cbc";
 		const title = sm4Direction() === "encrypt" ? "SM4 明文" : "SM4 密文";
+		const dataLabel = sm4DataFormat() === "base64" ? "Base64" : "十六进制";
+		const keyHint = sm4KeyFormat() === "hex" ? "32 位十六进制（16 字节）" : "16 字节文本（UTF-8）";
+		const ivHint = sm4IvFormat() === "hex" ? "32 位十六进制（16 字节）" : "16 字节文本（UTF-8）";
 		return (() => {
 			const __nsh_hv18 = element("view");
 			prop(__nsh_hv18, "style", {
@@ -5825,13 +6024,7 @@ function App$1() {
 							}
 						}),
 						component(Segmented, {
-							options: [{
-								value: "ecb",
-								label: "ECB"
-							}, {
-								value: "cbc",
-								label: "CBC"
-							}],
+							options: SM4_MODE_OPTIONS,
 							get value() {
 								return sm4Mode();
 							},
@@ -5841,14 +6034,14 @@ function App$1() {
 								resetStatus();
 							}
 						}),
-						component(Segmented, {
-							options: [{
-								value: "pkcs7",
-								label: "PKCS#7"
-							}, {
-								value: "none",
-								label: "无填充"
-							}],
+						() => stream ? (() => {
+							const __nsh_hv20 = element("text");
+							bindProp(__nsh_hv20, "style", () => t.meta);
+							const __nsh_hv21 = text("流模式无需填充");
+							append(__nsh_hv20, __nsh_hv21);
+							return __nsh_hv20;
+						})() : component(Segmented, {
+							options: SM4_PADDING_OPTIONS,
 							get value() {
 								return sm4Padding();
 							},
@@ -5864,79 +6057,122 @@ function App$1() {
 				wrap: true,
 				gap: 8,
 				get children() {
-					return [(() => {
-						const __nsh_hv20 = element("view");
-						prop(__nsh_hv20, "style", {
-							flex: 2,
-							flexBasis: 300,
-							minWidth: 260
-						});
-						insert(__nsh_hv20, component(Field, {
-							label: "SM4 密钥",
+					return [
+						(() => {
+							const __nsh_hv22 = element("view");
+							prop(__nsh_hv22, "style", {
+								flex: 2,
+								flexBasis: 280,
+								minWidth: 240
+							});
+							insert(__nsh_hv22, component(Field, {
+								label: "SM4 密钥",
+								get value() {
+									return sm4Key();
+								},
+								onChange: (value) => {
+									sm4Key.set(value);
+									error.set(null);
+								},
+								placeholder: keyHint
+							}));
+							return __nsh_hv22;
+						})(),
+						component(Segmented, {
+							options: SM4_KEY_FORMAT_OPTIONS,
 							get value() {
-								return sm4Key();
+								return sm4KeyFormat();
 							},
-							onChange: (value) => {
-								sm4Key.set(value);
-								error.set(null);
-							},
-							placeholder: "16 字节（32 位 hex）"
-						}));
-						return __nsh_hv20;
-					})(), () => sm4Mode() === "cbc" ? (() => {
-						const __nsh_hv21 = element("view");
-						prop(__nsh_hv21, "style", {
-							flex: 2,
-							flexBasis: 300,
-							minWidth: 260
-						});
-						insert(__nsh_hv21, component(Field, {
-							label: "SM4 IV",
+							onChange: changeSm4KeyFormat,
+							size: "small"
+						}),
+						() => sm4Mode() !== "ecb" ? (() => {
+							const __nsh_hv23 = element("view");
+							prop(__nsh_hv23, "style", {
+								flex: 2,
+								flexBasis: 280,
+								minWidth: 240
+							});
+							insert(__nsh_hv23, component(Field, {
+								label: "SM4 IV",
+								get value() {
+									return sm4Iv();
+								},
+								onChange: (value) => {
+									sm4Iv.set(value);
+									error.set(null);
+								},
+								placeholder: ivHint
+							}));
+							return __nsh_hv23;
+						})() : null,
+						() => sm4Mode() !== "ecb" ? component(Segmented, {
+							options: SM4_IV_FORMAT_OPTIONS,
 							get value() {
-								return sm4Iv();
+								return sm4IvFormat();
 							},
-							onChange: (value) => {
-								sm4Iv.set(value);
-								error.set(null);
-							},
-							placeholder: "16 字节（32 位 hex）"
-						}));
-						return __nsh_hv21;
-					})() : null];
+							onChange: changeSm4IvFormat,
+							size: "small"
+						}) : null,
+						component(Row, {
+							gap: 4,
+							style: { marginLeft: 6 },
+							get children() {
+								return [(() => {
+									const __nsh_hv24 = element("text");
+									bindProp(__nsh_hv24, "style", () => t.meta);
+									const __nsh_hv25 = text("密文格式");
+									append(__nsh_hv24, __nsh_hv25);
+									return __nsh_hv24;
+								})(), component(Segmented, {
+									options: SM4_DATA_FORMAT_OPTIONS,
+									get value() {
+										return sm4DataFormat();
+									},
+									onChange: (value) => {
+										sm4DataFormat.set(value);
+										sm4Output.set("");
+										resetStatus();
+									},
+									size: "small"
+								})];
+							}
+						})
+					];
 				}
 			})]);
-			const __nsh_hv22 = element("view");
-			prop(__nsh_hv22, "style", {
+			const __nsh_hv26 = element("view");
+			prop(__nsh_hv26, "style", {
 				flex: 1,
 				minHeight: 0,
 				padding: 16
 			});
-			insert(__nsh_hv22, component(Row, {
+			insert(__nsh_hv26, component(Row, {
 				wrap: true,
 				gap: 14,
 				align: "stretch",
 				style: { flex: 1 },
 				get children() {
 					return [(() => {
-						const __nsh_hv23 = element("view");
-						prop(__nsh_hv23, "style", {
+						const __nsh_hv27 = element("view");
+						prop(__nsh_hv27, "style", {
 							flex: 1,
 							flexBasis: 300,
 							minWidth: 280,
 							minHeight: 0,
 							gap: 7
 						});
-						insert(__nsh_hv23, [component(Row, { get children() {
+						insert(__nsh_hv27, [component(Row, { get children() {
 							return [(() => {
-								const __nsh_hv24 = element("text");
-								bindProp(__nsh_hv24, "style", () => t.h2);
-								insert(__nsh_hv24, title);
-								return __nsh_hv24;
+								const __nsh_hv28 = element("text");
+								bindProp(__nsh_hv28, "style", () => t.h2);
+								insert(__nsh_hv28, title);
+								return __nsh_hv28;
 							})(), (() => {
-								const __nsh_hv25 = element("text");
-								bindProp(__nsh_hv25, "style", () => t.meta);
-								insert(__nsh_hv25, () => `${sm4Input().length} 字符`);
-								return __nsh_hv25;
+								const __nsh_hv29 = element("text");
+								bindProp(__nsh_hv29, "style", () => t.meta);
+								insert(__nsh_hv29, () => `${sm4Input().length} 字符`);
+								return __nsh_hv29;
 							})()];
 						} }), component(Editor, {
 							label: title,
@@ -5948,39 +6184,39 @@ function App$1() {
 								error.set(null);
 							},
 							get placeholder() {
-								return sm4Direction() === "encrypt" ? "输入明文，按 UTF-8 编码" : "粘贴十六进制密文";
+								return sm4Direction() === "encrypt" ? "输入明文，按 UTF-8 编码" : `粘贴 ${dataLabel} 密文`;
 							}
 						})]);
-						return __nsh_hv23;
+						return __nsh_hv27;
 					})(), (() => {
-						const __nsh_hv26 = element("view");
-						prop(__nsh_hv26, "style", {
+						const __nsh_hv30 = element("view");
+						prop(__nsh_hv30, "style", {
 							flex: 1,
 							flexBasis: 300,
 							minWidth: 280,
 							minHeight: 0,
 							gap: 7
 						});
-						insert(__nsh_hv26, [component(Row, { get children() {
+						insert(__nsh_hv30, [component(Row, { get children() {
 							return [(() => {
-								const __nsh_hv27 = element("text");
-								bindProp(__nsh_hv27, "style", () => t.h2);
-								insert(__nsh_hv27, () => sm4Direction() === "encrypt" ? "密文" : "明文");
-								return __nsh_hv27;
+								const __nsh_hv31 = element("text");
+								bindProp(__nsh_hv31, "style", () => t.h2);
+								insert(__nsh_hv31, () => sm4Direction() === "encrypt" ? "密文" : "明文");
+								return __nsh_hv31;
 							})(), (() => {
-								const __nsh_hv28 = element("text");
-								bindProp(__nsh_hv28, "style", () => t.meta);
-								insert(__nsh_hv28, () => sm4Direction() === "encrypt" ? "hex" : "UTF-8");
-								return __nsh_hv28;
+								const __nsh_hv32 = element("text");
+								bindProp(__nsh_hv32, "style", () => t.meta);
+								insert(__nsh_hv32, () => sm4Direction() === "encrypt" ? stream ? `SM4-${sm4Mode().toUpperCase()} · ${dataLabel}` : `SM4 · ${dataLabel}` : "UTF-8");
+								return __nsh_hv32;
 							})()];
 						} }), () => sm4Output() ? (() => {
-							const __nsh_hv29 = element("view");
-							prop(__nsh_hv29, "selectable", true);
-							prop(__nsh_hv29, "style", {
+							const __nsh_hv33 = element("view");
+							prop(__nsh_hv33, "selectable", true);
+							prop(__nsh_hv33, "style", {
 								flex: 1,
 								minHeight: 220
 							});
-							insert(__nsh_hv29, component(Editor, {
+							insert(__nsh_hv33, component(Editor, {
 								label: "SM4 输出",
 								get value() {
 									return sm4Output();
@@ -5989,20 +6225,20 @@ function App$1() {
 								placeholder: "",
 								readonly: true
 							}));
-							return __nsh_hv29;
+							return __nsh_hv33;
 						})() : component(Empty, {
 							title: "等待处理",
 							hint: "设置密钥与参数后执行加解密。"
 						})]);
-						return __nsh_hv26;
+						return __nsh_hv30;
 					})()];
 				}
 			}));
 			append(__nsh_hv18, __nsh_hv19);
-			append(__nsh_hv18, __nsh_hv22);
+			append(__nsh_hv18, __nsh_hv26);
 			insert(__nsh_hv18, component(Footer, {
 				get message() {
-					return error() ?? notice() ?? "SM4 是分组密码；无填充时明文字节数必须是 16 的倍数。";
+					return error() ?? notice() ?? "SM4 支持 ECB/CBC/OFB/CFB/CTR；填充 PKCS#7/无/Zeros/ANSI X9.23/ISO 10126；密钥与 IV 可按 HEX 或 TEXT 输入。";
 				},
 				get danger() {
 					return error() !== null;
@@ -6045,45 +6281,45 @@ function App$1() {
 	}
 	function renderSm2() {
 		return (() => {
-			const __nsh_hv30 = element("view");
-			prop(__nsh_hv30, "style", {
+			const __nsh_hv34 = element("view");
+			prop(__nsh_hv34, "style", {
 				flex: 1,
 				minHeight: 0
 			});
-			const __nsh_hv31 = element("view");
-			prop(__nsh_hv31, "style", {
+			const __nsh_hv35 = element("view");
+			prop(__nsh_hv35, "style", {
 				flex: 1,
 				minHeight: 0,
 				padding: 16
 			});
-			insert(__nsh_hv31, component(Row, {
+			insert(__nsh_hv35, component(Row, {
 				wrap: true,
 				gap: 14,
 				align: "stretch",
 				style: { flex: 1 },
 				get children() {
 					return [(() => {
-						const __nsh_hv32 = element("view");
-						prop(__nsh_hv32, "style", {
+						const __nsh_hv36 = element("view");
+						prop(__nsh_hv36, "style", {
 							flex: 1,
 							flexBasis: 340,
 							minWidth: 300,
 							gap: 9
 						});
-						insert(__nsh_hv32, [
+						insert(__nsh_hv36, [
 							component(Row, { get children() {
 								return [(() => {
-									const __nsh_hv33 = element("text");
-									bindProp(__nsh_hv33, "style", () => t.h2);
-									const __nsh_hv34 = text("密钥对");
-									append(__nsh_hv33, __nsh_hv34);
-									return __nsh_hv33;
+									const __nsh_hv37 = element("text");
+									bindProp(__nsh_hv37, "style", () => t.h2);
+									const __nsh_hv38 = text("密钥对");
+									append(__nsh_hv37, __nsh_hv38);
+									return __nsh_hv37;
 								})(), (() => {
-									const __nsh_hv35 = element("text");
-									bindProp(__nsh_hv35, "style", () => t.meta);
-									const __nsh_hv36 = text("SM2 · 256 位");
-									append(__nsh_hv35, __nsh_hv36);
-									return __nsh_hv35;
+									const __nsh_hv39 = element("text");
+									bindProp(__nsh_hv39, "style", () => t.meta);
+									const __nsh_hv40 = text("SM2 · 256 位");
+									append(__nsh_hv39, __nsh_hv40);
+									return __nsh_hv39;
 								})()];
 							} }),
 							component(Field, {
@@ -6124,17 +6360,17 @@ function App$1() {
 							}),
 							component(Row, { get children() {
 								return [(() => {
-									const __nsh_hv37 = element("text");
-									bindProp(__nsh_hv37, "style", () => t.h2);
-									const __nsh_hv38 = text("签名 / 验签");
-									append(__nsh_hv37, __nsh_hv38);
-									return __nsh_hv37;
+									const __nsh_hv41 = element("text");
+									bindProp(__nsh_hv41, "style", () => t.h2);
+									const __nsh_hv42 = text("签名 / 验签");
+									append(__nsh_hv41, __nsh_hv42);
+									return __nsh_hv41;
 								})(), (() => {
-									const __nsh_hv39 = element("text");
-									bindProp(__nsh_hv39, "style", () => t.meta);
-									const __nsh_hv40 = text("r‖s · ZA 默认");
-									append(__nsh_hv39, __nsh_hv40);
-									return __nsh_hv39;
+									const __nsh_hv43 = element("text");
+									bindProp(__nsh_hv43, "style", () => t.meta);
+									const __nsh_hv44 = text("r‖s · ZA 默认");
+									append(__nsh_hv43, __nsh_hv44);
+									return __nsh_hv43;
 								})()];
 							} }),
 							component(Editor, {
@@ -6154,12 +6390,12 @@ function App$1() {
 								get children() {
 									return [
 										(() => {
-											const __nsh_hv41 = element("view");
-											prop(__nsh_hv41, "style", {
+											const __nsh_hv45 = element("view");
+											prop(__nsh_hv45, "style", {
 												flex: 1,
 												minWidth: 180
 											});
-											insert(__nsh_hv41, component(Field, {
+											insert(__nsh_hv45, component(Field, {
 												label: "SM2 签名",
 												get value() {
 													return sm2Signature();
@@ -6170,7 +6406,7 @@ function App$1() {
 												},
 												placeholder: "128 位 r‖s 签名"
 											}));
-											return __nsh_hv41;
+											return __nsh_hv45;
 										})(),
 										component(Button, {
 											label: "签名",
@@ -6186,29 +6422,29 @@ function App$1() {
 								}
 							})
 						]);
-						return __nsh_hv32;
+						return __nsh_hv36;
 					})(), (() => {
-						const __nsh_hv42 = element("view");
-						prop(__nsh_hv42, "style", {
+						const __nsh_hv46 = element("view");
+						prop(__nsh_hv46, "style", {
 							flex: 1,
 							flexBasis: 340,
 							minWidth: 300,
 							gap: 9
 						});
-						insert(__nsh_hv42, [
+						insert(__nsh_hv46, [
 							component(Row, { get children() {
 								return [(() => {
-									const __nsh_hv43 = element("text");
-									bindProp(__nsh_hv43, "style", () => t.h2);
-									const __nsh_hv44 = text("加密 / 解密");
-									append(__nsh_hv43, __nsh_hv44);
-									return __nsh_hv43;
+									const __nsh_hv47 = element("text");
+									bindProp(__nsh_hv47, "style", () => t.h2);
+									const __nsh_hv48 = text("加密 / 解密");
+									append(__nsh_hv47, __nsh_hv48);
+									return __nsh_hv47;
 								})(), (() => {
-									const __nsh_hv45 = element("text");
-									bindProp(__nsh_hv45, "style", () => t.meta);
-									const __nsh_hv46 = text("C1‖C3‖C2");
-									append(__nsh_hv45, __nsh_hv46);
-									return __nsh_hv45;
+									const __nsh_hv49 = element("text");
+									bindProp(__nsh_hv49, "style", () => t.meta);
+									const __nsh_hv50 = text("C1‖C3‖C2");
+									append(__nsh_hv49, __nsh_hv50);
+									return __nsh_hv49;
 								})()];
 							} }),
 							component(Editor, {
@@ -6261,12 +6497,12 @@ function App$1() {
 								}
 							})
 						]);
-						return __nsh_hv42;
+						return __nsh_hv46;
 					})()];
 				}
 			}));
-			append(__nsh_hv30, __nsh_hv31);
-			insert(__nsh_hv30, component(Footer, {
+			append(__nsh_hv34, __nsh_hv35);
+			insert(__nsh_hv34, component(Footer, {
 				get message() {
 					return error() ?? notice() ?? "私钥仅在本机内存中使用；签名默认使用 ZA=1234567812345678（SM3 摘要）。";
 				},
@@ -6286,24 +6522,24 @@ function App$1() {
 					});
 				}
 			}));
-			return __nsh_hv30;
+			return __nsh_hv34;
 		})();
 	}
 	return (() => {
-		const __nsh_hv47 = element("view");
-		bindProp(__nsh_hv47, "style", () => ({
+		const __nsh_hv51 = element("view");
+		bindProp(__nsh_hv51, "style", () => ({
 			flex: 1,
 			minHeight: 0,
 			backgroundColor: c.bg()
 		}));
-		const __nsh_hv48 = element("view");
-		bindProp(__nsh_hv48, "style", () => ({
+		const __nsh_hv52 = element("view");
+		bindProp(__nsh_hv52, "style", () => ({
 			paddingHorizontal: 16,
 			paddingVertical: 10,
 			borderBottomWidth: 1,
 			borderBottomColor: c.line()
 		}));
-		insert(__nsh_hv48, component(Segmented, {
+		insert(__nsh_hv52, component(Segmented, {
 			get options() {
 				return TABS.map((item) => ({
 					value: item.value,
@@ -6315,8 +6551,8 @@ function App$1() {
 			},
 			onChange: (value) => changeTab(value)
 		}));
-		append(__nsh_hv47, __nsh_hv48);
-		insert(__nsh_hv47, component(Toolbar, {
+		append(__nsh_hv51, __nsh_hv52);
+		insert(__nsh_hv51, component(Toolbar, {
 			title: "国密 SM 工具箱",
 			hint: "SM2 签名 · SM3 摘要 · SM4 分组加密 · 本机计算",
 			get right() {
@@ -6334,9 +6570,9 @@ function App$1() {
 					}
 				});
 			}
-		}), __nsh_hv48);
-		insert(__nsh_hv47, () => tab() === "sm3" ? renderSm3() : tab() === "sm4" ? renderSm4() : renderSm2());
-		return __nsh_hv47;
+		}), __nsh_hv52);
+		insert(__nsh_hv51, () => tab() === "sm3" ? renderSm3() : tab() === "sm4" ? renderSm4() : renderSm2());
+		return __nsh_hv51;
 	})();
 }
 

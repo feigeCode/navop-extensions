@@ -4,7 +4,8 @@ import { Badge, Button, Empty, Notice, Row, Segmented, Toolbar } from "@navop/ex
 import { c, r, t } from "@navop/extension-kit/theme";
 import {
   decryptText, encryptText, generateKeyPair, publicKeyFromPrivateKey, signText, sm3Hex,
-  sm4Decrypt, sm4Encrypt, verifyText, type Sm4Mode, type Sm4Padding,
+  sm4Decrypt, sm4Encrypt, verifyText,
+  type Sm4DataFormat, type Sm4Mode, type Sm4Padding, type Sm4TextFormat,
 } from "./sm";
 
 type Tab = "sm3" | "sm4" | "sm2";
@@ -12,6 +13,34 @@ type Sm4Direction = "encrypt" | "decrypt";
 
 const DEFAULT_SM4_KEY = "0123456789abcdeffedcba9876543210";
 const DEFAULT_SM4_IV = "000102030405060708090a0b0c0d0e0f";
+const DEFAULT_SM4_TEXT_KEY = "navop-sm4-key-01";
+const DEFAULT_SM4_TEXT_IV = "navop-sm4-iv-001";
+const SM4_MODE_OPTIONS: Array<{ value: Sm4Mode; label: string }> = [
+  { value: "ecb", label: "ECB" },
+  { value: "cbc", label: "CBC" },
+  { value: "ofb", label: "OFB" },
+  { value: "cfb", label: "CFB" },
+  { value: "ctr", label: "CTR" },
+];
+const SM4_PADDING_OPTIONS: Array<{ value: Sm4Padding; label: string }> = [
+  { value: "pkcs7", label: "PKCS#7" },
+  { value: "none", label: "无填充" },
+  { value: "zeros", label: "Zeros" },
+  { value: "ansix923", label: "ANSI X9.23" },
+  { value: "iso10126", label: "ISO 10126" },
+];
+const SM4_KEY_FORMAT_OPTIONS: Array<{ value: Sm4TextFormat; label: string; testLabel: string }> = [
+  { value: "hex", label: "HEX", testLabel: "密钥格式 HEX" },
+  { value: "text", label: "TEXT", testLabel: "密钥格式 TEXT" },
+];
+const SM4_IV_FORMAT_OPTIONS: Array<{ value: Sm4TextFormat; label: string; testLabel: string }> = [
+  { value: "hex", label: "HEX", testLabel: "IV 格式 HEX" },
+  { value: "text", label: "TEXT", testLabel: "IV 格式 TEXT" },
+];
+const SM4_DATA_FORMAT_OPTIONS: Array<{ value: Sm4DataFormat; label: string; testLabel: string }> = [
+  { value: "hex", label: "HEX", testLabel: "密文格式 HEX" },
+  { value: "base64", label: "BASE64", testLabel: "密文格式 BASE64" },
+];
 const TABS = [
   { value: "sm3", label: "SM3 摘要" },
   { value: "sm4", label: "SM4 加密" },
@@ -57,6 +86,9 @@ function App() {
   const sm4Padding = signal<Sm4Padding>("pkcs7");
   const sm4Key = signal(DEFAULT_SM4_KEY);
   const sm4Iv = signal(DEFAULT_SM4_IV);
+  const sm4KeyFormat = signal<Sm4TextFormat>("hex");
+  const sm4IvFormat = signal<Sm4TextFormat>("hex");
+  const sm4DataFormat = signal<Sm4DataFormat>("hex");
   const sm4Input = signal("");
   const sm4Output = signal("");
 
@@ -78,7 +110,10 @@ function App() {
 
   function runSm4() {
     try {
-      const options = { mode: sm4Mode(), iv: sm4Iv(), padding: sm4Padding() };
+      const options = {
+        mode: sm4Mode(), iv: sm4Iv(), padding: sm4Padding(),
+        keyFormat: sm4KeyFormat(), ivFormat: sm4IvFormat(), dataFormat: sm4DataFormat(),
+      };
       const output = sm4Direction() === "encrypt" ? sm4Encrypt(sm4Input(), sm4Key(), options) : sm4Decrypt(sm4Input(), sm4Key(), options);
       if (!output) throw new Error(sm4Direction() === "encrypt" ? "明文为空，无法加密。" : "解密结果为空，请检查密文。");
       sm4Output.set(output); error.set(null); notice.set(null);
@@ -153,33 +188,55 @@ function App() {
     </View>;
   }
 
+  function changeSm4KeyFormat(value: Sm4TextFormat) {
+    sm4KeyFormat.set(value);
+    sm4Key.set(value === "hex" ? DEFAULT_SM4_KEY : DEFAULT_SM4_TEXT_KEY);
+    sm4Output.set(""); resetStatus();
+  }
+
+  function changeSm4IvFormat(value: Sm4TextFormat) {
+    sm4IvFormat.set(value);
+    sm4Iv.set(value === "hex" ? DEFAULT_SM4_IV : DEFAULT_SM4_TEXT_IV);
+    sm4Output.set(""); resetStatus();
+  }
+
   function renderSm4() {
+    const stream = sm4Mode() !== "ecb" && sm4Mode() !== "cbc";
     const title = sm4Direction() === "encrypt" ? "SM4 明文" : "SM4 密文";
+    const dataLabel = sm4DataFormat() === "base64" ? "Base64" : "十六进制";
+    const keyHint = sm4KeyFormat() === "hex" ? "32 位十六进制（16 字节）" : "16 字节文本（UTF-8）";
+    const ivHint = sm4IvFormat() === "hex" ? "32 位十六进制（16 字节）" : "16 字节文本（UTF-8）";
     return <View style={{ flex: 1, minHeight: 0 }}>
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.line(), gap: 8 }}>
         <Row wrap gap={8}>
           <Segmented options={[{ value: "encrypt", label: "加密" }, { value: "decrypt", label: "解密" }]} value={sm4Direction()} onChange={(value) => { sm4Direction.set(value); sm4Input.set(""); sm4Output.set(""); resetStatus(); }} />
-          <Segmented options={[{ value: "ecb", label: "ECB" }, { value: "cbc", label: "CBC" }]} value={sm4Mode()} onChange={(value) => { sm4Mode.set(value); sm4Output.set(""); resetStatus(); }} />
-          <Segmented options={[{ value: "pkcs7", label: "PKCS#7" }, { value: "none", label: "无填充" }]} value={sm4Padding()} onChange={(value) => { sm4Padding.set(value); sm4Output.set(""); resetStatus(); }} />
+          <Segmented options={SM4_MODE_OPTIONS} value={sm4Mode()} onChange={(value) => { sm4Mode.set(value); sm4Output.set(""); resetStatus(); }} />
+          {() => stream ? <Text style={t.meta}>流模式无需填充</Text> : <Segmented options={SM4_PADDING_OPTIONS} value={sm4Padding()} onChange={(value) => { sm4Padding.set(value); sm4Output.set(""); resetStatus(); }} />}
         </Row>
         <Row wrap gap={8}>
-          <View style={{ flex: 2, flexBasis: 300, minWidth: 260 }}><Field label="SM4 密钥" value={sm4Key()} onChange={(value) => { sm4Key.set(value); error.set(null); }} placeholder="16 字节（32 位 hex）" /></View>
-          {() => sm4Mode() === "cbc" ? <View style={{ flex: 2, flexBasis: 300, minWidth: 260 }}><Field label="SM4 IV" value={sm4Iv()} onChange={(value) => { sm4Iv.set(value); error.set(null); }} placeholder="16 字节（32 位 hex）" /></View> : null}
+          <View style={{ flex: 2, flexBasis: 280, minWidth: 240 }}><Field label="SM4 密钥" value={sm4Key()} onChange={(value) => { sm4Key.set(value); error.set(null); }} placeholder={keyHint} /></View>
+          <Segmented options={SM4_KEY_FORMAT_OPTIONS} value={sm4KeyFormat()} onChange={changeSm4KeyFormat} size="small" />
+          {() => sm4Mode() !== "ecb" ? <View style={{ flex: 2, flexBasis: 280, minWidth: 240 }}><Field label="SM4 IV" value={sm4Iv()} onChange={(value) => { sm4Iv.set(value); error.set(null); }} placeholder={ivHint} /></View> : null}
+          {() => sm4Mode() !== "ecb" ? <Segmented options={SM4_IV_FORMAT_OPTIONS} value={sm4IvFormat()} onChange={changeSm4IvFormat} size="small" /> : null}
+          <Row gap={4} style={{ marginLeft: 6 }}>
+            <Text style={t.meta}>密文格式</Text>
+            <Segmented options={SM4_DATA_FORMAT_OPTIONS} value={sm4DataFormat()} onChange={(value) => { sm4DataFormat.set(value); sm4Output.set(""); resetStatus(); }} size="small" />
+          </Row>
         </Row>
       </View>
       <View style={{ flex: 1, minHeight: 0, padding: 16 }}>
         <Row wrap gap={14} align="stretch" style={{ flex: 1 }}>
           <View style={{ flex: 1, flexBasis: 300, minWidth: 280, minHeight: 0, gap: 7 }}>
             <Row><Text style={t.h2}>{title}</Text><Text style={t.meta}>{`${sm4Input().length} 字符`}</Text></Row>
-            <Editor label={title} value={sm4Input()} onChange={(value) => { sm4Input.set(value); error.set(null); }} placeholder={sm4Direction() === "encrypt" ? "输入明文，按 UTF-8 编码" : "粘贴十六进制密文"} />
+            <Editor label={title} value={sm4Input()} onChange={(value) => { sm4Input.set(value); error.set(null); }} placeholder={sm4Direction() === "encrypt" ? "输入明文，按 UTF-8 编码" : `粘贴 ${dataLabel} 密文`} />
           </View>
           <View style={{ flex: 1, flexBasis: 300, minWidth: 280, minHeight: 0, gap: 7 }}>
-            <Row><Text style={t.h2}>{sm4Direction() === "encrypt" ? "密文" : "明文"}</Text><Text style={t.meta}>{sm4Direction() === "encrypt" ? "hex" : "UTF-8"}</Text></Row>
+            <Row><Text style={t.h2}>{sm4Direction() === "encrypt" ? "密文" : "明文"}</Text><Text style={t.meta}>{sm4Direction() === "encrypt" ? (stream ? `SM4-${sm4Mode().toUpperCase()} · ${dataLabel}` : `SM4 · ${dataLabel}`) : "UTF-8"}</Text></Row>
             {() => sm4Output() ? <View selectable style={{ flex: 1, minHeight: 220 }}><Editor label="SM4 输出" value={sm4Output()} onChange={() => {}} placeholder="" readonly /></View> : <Empty title="等待处理" hint="设置密钥与参数后执行加解密。" />}
           </View>
         </Row>
       </View>
-      <Footer message={error() ?? notice() ?? "SM4 是分组密码；无填充时明文字节数必须是 16 的倍数。"} danger={error() !== null}>
+      <Footer message={error() ?? notice() ?? "SM4 支持 ECB/CBC/OFB/CFB/CTR；填充 PKCS#7/无/Zeros/ANSI X9.23/ISO 10126；密钥与 IV 可按 HEX 或 TEXT 输入。"} danger={error() !== null}>
         <Row gap={6}>
           <Button label="复制结果" small disabled={!sm4Output()} onPress={() => void copy(sm4Output())} />
           <Button label="交换回填" small disabled={!sm4Output()} onPress={swapSm4} />

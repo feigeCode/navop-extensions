@@ -96,3 +96,54 @@ test("SM2 拒绝非法密钥、签名与密文", () => {
   expect(failures.length).toBe(5);
   expect(failures[1]).toContain("公钥");
 });
+
+test("SM4 流模式 OFB/CFB/CTR 与 OpenSSL 参考一致", () => {
+  const plain = "国密 SM4 加解密测试";
+  const aligned = "0123456789abcdef0123456789abcdef";
+  expect(sm4Encrypt(plain, KEY, { mode: "ofb", iv: IV, padding: "none" })).toBe("e3032184922048fe67b9d7676b0811cd500aedca5136d195ceca");
+  expect(sm4Encrypt(plain, KEY, { mode: "cfb", iv: IV, padding: "none" })).toBe("e3032184922048fe67b9d7676b0811cdd0507a3deb266ee9c8ab");
+  expect(sm4Encrypt(plain, KEY, { mode: "ctr", iv: IV, padding: "none" })).toBe("e3032184922048fe67b9d7676b0811cdcce2a2cda61677e97504");
+  expect(sm4Encrypt(aligned, KEY, { mode: "ctr", iv: IV, padding: "none" })).toBe("36a9ae5209935e9a12b496e082cc9c0c5f363f787496ca36e2a87287e264c87c");
+  for (const mode of ["ofb", "cfb", "ctr"] as const) {
+    const cipher = sm4Encrypt(plain, KEY, { mode, iv: IV, padding: "none" });
+    expect(sm4Decrypt(cipher, KEY, { mode, iv: IV, padding: "none" })).toBe(plain);
+  }
+});
+
+test("SM4 支持 Zeros、ANSI X9.23 与 ISO 10126 填充", () => {
+  expect(sm4Encrypt("0123456789abcde", KEY, { mode: "ecb", padding: "zeros" })).toBe("44bb3b289e539ffcf323066d986b8d95");
+  expect(sm4Decrypt("44bb3b289e539ffcf323066d986b8d95", KEY, { mode: "ecb", padding: "zeros" })).toBe("0123456789abcde");
+  expect(sm4Encrypt("0123456789abcdef", KEY, { mode: "ecb", padding: "zeros" })).toBe("e6887b77dbabb572ffa07fed7548b192");
+  expect(sm4Encrypt("hello ansi923", KEY, { mode: "ecb", padding: "ansix923" })).toBe("48d79507ca797738f405e67274ce9fc7");
+  expect(sm4Decrypt("48d79507ca797738f405e67274ce9fc7", KEY, { mode: "ecb", padding: "ansix923" })).toBe("hello ansi923");
+  const iso = sm4Encrypt("hello iso10126", KEY, { mode: "ecb", padding: "iso10126" });
+  expect(iso.length).toBe(32);
+  expect(sm4Decrypt(iso, KEY, { mode: "ecb", padding: "iso10126" })).toBe("hello iso10126");
+  const cbcIso = sm4Encrypt("国密 SM4", KEY, { mode: "cbc", iv: IV, padding: "iso10126" });
+  expect(sm4Decrypt(cbcIso, KEY, { mode: "cbc", iv: IV, padding: "iso10126" })).toBe("国密 SM4");
+});
+
+test("SM4 支持 TEXT 密钥 / IV 与 Base64 密文", () => {
+  const textKey = "0123456789abcdef";
+  expect(sm4Encrypt(textKey, textKey, { mode: "ecb", padding: "none", keyFormat: "text" })).toBe("13278c63b7305e3c131cdbbbe6f59b86");
+  expect(sm4Encrypt("国密 SM4", KEY, { mode: "cbc", iv: textKey, padding: "pkcs7", ivFormat: "text" })).toBe("4071599561683ce07ddc9dbe516a9fb7");
+  const base64 = sm4Encrypt("国密 SM4", KEY, { mode: "cbc", iv: IV, padding: "pkcs7", dataFormat: "base64" });
+  expect(base64).toBe("U6e5ClYwTuGvp/1r1N8mGQ==");
+  expect(sm4Decrypt(base64, KEY, { mode: "cbc", iv: IV, padding: "pkcs7", dataFormat: "base64" })).toBe("国密 SM4");
+  expect(sm4Encrypt("国密 SM4 加解密测试", KEY, { mode: "ofb", iv: IV, padding: "none", dataFormat: "base64" })).toBe("4wMhhJIgSP5nuddnawgRzVAK7cpRNtGVzso=");
+});
+
+test("SM4 拒绝非法 TEXT 密钥、Base64 与缺失 IV", () => {
+  const failures: string[] = [];
+  for (const run of [
+    () => sm4Encrypt("x", "short", { mode: "ecb", padding: "pkcs7", keyFormat: "text" }),
+    () => sm4Encrypt("x", KEY, { mode: "ofb", padding: "none" }),
+    () => sm4Decrypt("%%", KEY, { mode: "ecb", padding: "pkcs7", dataFormat: "base64" }),
+    () => sm4Decrypt("0011", KEY, { mode: "ecb", padding: "pkcs7" }),
+  ]) {
+    try { run(); } catch (error) { failures.push(String(error)); }
+  }
+  expect(failures.length).toBe(4);
+  expect(failures[0]).toContain("TEXT");
+  expect(failures[2]).toContain("Base64");
+});

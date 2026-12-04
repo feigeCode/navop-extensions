@@ -2,10 +2,10 @@
   "schema_version": 1,
   "id": "com.navop.tools.developer-toolbox",
   "name": "加解密",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publisher": "Navop",
   "license": "Apache-2.0",
-  "description": "静态扩展（Static）：编码摘要、AES 与国密 SM 加解密工具箱，包含 Base64/URL 编码、MD5/SHA 摘要、AES-256-GCM 口令加解密，以及 SM2 签名与加解密、SM3 摘要、SM4 分组加解密，全部在本机计算，不出网、不落盘；OTP 验证码已拆分为独立扩展。 Static extension bundling text codecs, digests, AES encryption, and Chinese national cryptography (SM2 signatures/encryption, SM3 digest, SM4 block cipher) entirely on-device, with OTP split into its own extension.",
+  "description": "静态扩展（Static）：编码摘要、AES 与国密 SM 加解密工具箱，包含 Base64/URL 编码、MD5/SHA 摘要、AES-256-GCM 口令加解密，以及 SM2 签名与加解密、SM3 摘要、SM4 分组加解密（ECB/CBC/OFB/CFB/CTR），全部在本机计算，不出网、不落盘；OTP 验证码已拆分为独立扩展。 Static extension bundling text codecs, digests, AES encryption, and Chinese national cryptography (SM2 signatures/encryption, SM3 digest, SM4 block cipher with ECB/CBC/OFB/CFB/CTR modes) entirely on-device, with OTP split into its own extension.",
   "categories": [
     "developer-tools"
   ],

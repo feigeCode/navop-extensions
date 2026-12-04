@@ -36,3 +36,17 @@ test("SM2 生成密钥对后签名验签与加解密", async () => {
   await app.waitFor("text:解密完成，明文已回填。");
   await app.waitFor("text:hi SM2");
 });
+
+test("SM4 支持 OFB 与 Base64 密文", async () => {
+  const app = await open("../../App.tsx");
+  await app.press("工具页 国密 SM");
+  await app.press("SM4 加密");
+  await app.press("OFB");
+  await app.press("密文格式 BASE64");
+  await app.type("SM4 明文", "国密 SM4 加解密测试");
+  await app.press("执行加密");
+  await app.waitFor("text:4wMhhJIgSP5nuddnawgRzVAK7cpRNtGVzso=");
+  await app.press("交换回填");
+  await app.press("执行解密");
+  await app.waitFor("text:国密 SM4 加解密测试");
+});
