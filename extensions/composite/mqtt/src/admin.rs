@@ -353,7 +353,7 @@ impl MqttAdminAdapter {
             client_id,
             client_addr: None,
             language: Some("RUST".to_string()),
-            version: Some(format!("MQTT {}", crate::types::MQTT_PROTOCOL_VERSION)),
+            version: Some(format!("MQTT {}", config.protocol_version.as_str())),
             subscriptions: subscriptions
                 .iter()
                 .map(|subscription| subscription.topic_filter.clone())

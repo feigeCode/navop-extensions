@@ -19,5 +19,7 @@ rustls = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+async-tungstenite = { version = "0.29", features = ["tokio-runtime"] }
 extension-host = { workspace = true }
+futures-util = "0.3"
 tempfile = "3"

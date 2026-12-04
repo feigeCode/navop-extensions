@@ -13,7 +13,7 @@ use serde_json::{Value, from_value};
 
 use crate::contract::MiddlewareError;
 use crate::error::middleware_error;
-use crate::types::{LastWill, MqttConnectionConfig, MqttQos};
+use crate::types::{LastWill, MqttConnectionConfig, MqttProtocolVersion, MqttQos, MqttTransport};
 
 /// 解析结果类型(别名:OpenPlan 与协议错误)
 pub(crate) type OpenPlanResult = Result<OpenPlan, Box<ProtocolError>>;
@@ -41,6 +41,12 @@ struct OpenConfig {
     client_id: Option<String>,
     #[serde(default)]
     keep_alive_secs: Option<u64>,
+    #[serde(default)]
+    protocol_version: Option<String>,
+    #[serde(default)]
+    transport: Option<String>,
+    #[serde(default)]
+    websocket_path: Option<String>,
     #[serde(default)]
     use_tls: Option<bool>,
     /// 自定义 CA(PEM 文本)
@@ -77,6 +83,50 @@ struct OpenConfig {
 /// 表单文本字段统一去空白(未填/全空白 → 空串,便于 `is_empty()` 判断"未配置")
 fn trimmed(value: Option<&str>) -> String {
     value.map(str::trim).unwrap_or_default().to_string()
+}
+
+fn protocol_version(value: Option<&str>) -> Result<MqttProtocolVersion, Box<ProtocolError>> {
+    match value.map(str::trim).filter(|value| !value.is_empty()) {
+        None | Some("3.1.1") => Ok(MqttProtocolVersion::V3_1_1),
+        Some("5.0") => Ok(MqttProtocolVersion::V5),
+        Some(value) => Err(middleware_error(MiddlewareError::Config(format!(
+            "不支持的 MQTT 协议版本 `{value}`；请选择 3.1.1 或 5.0（当前依赖不支持 MQTT 3.1）"
+        )))),
+    }
+}
+
+fn transport(
+    value: Option<&str>,
+    legacy_tls: Option<bool>,
+) -> Result<MqttTransport, Box<ProtocolError>> {
+    let transport = match value.map(str::trim).filter(|value| !value.is_empty()) {
+        None => {
+            if legacy_tls.unwrap_or(false) {
+                MqttTransport::Tls
+            } else {
+                MqttTransport::Tcp
+            }
+        }
+        Some("tcp") => MqttTransport::Tcp,
+        Some("tls") => MqttTransport::Tls,
+        Some("ws") => MqttTransport::Ws,
+        Some("wss") => MqttTransport::Wss,
+        Some(value) => {
+            return Err(middleware_error(MiddlewareError::Config(format!(
+                "不支持的 MQTT transport `{value}`；可选 tcp/tls/ws/wss"
+            ))));
+        }
+    };
+    // `transport` 存在时以它为准；`use_tls` 仅供未迁移的旧连接推导传输。
+    Ok(transport)
+}
+
+fn websocket_path(value: Option<&str>) -> String {
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("/mqtt")
+        .to_string()
 }
 
 /// 表单 Select 提交字符串、直传 JSON 可能是数字:两者都接受
@@ -138,6 +188,18 @@ pub(crate) fn parse_open_params(params: Value) -> OpenPlanResult {
         },
     };
 
+    let protocol_version = protocol_version(config.protocol_version.as_deref())?;
+    let keep_alive_secs = config
+        .keep_alive_secs
+        .unwrap_or(DEFAULT_KEEP_ALIVE_SECS)
+        .max(1);
+    // rumqttc 的 MQTT 5 EventLoop 对小于 5 秒的心跳会 assert，配置边界必须先拒绝。
+    if protocol_version == MqttProtocolVersion::V5 && keep_alive_secs < 5 {
+        return Err(middleware_error(MiddlewareError::Config(
+            "MQTT 5.0 的 keep_alive_secs 不能小于 5 秒".to_string(),
+        )));
+    }
+    let transport = transport(config.transport.as_deref(), config.use_tls)?;
     let config = MqttConnectionConfig {
         host,
         port: config.port.unwrap_or(DEFAULT_PORT),
@@ -155,17 +217,17 @@ pub(crate) fn parse_open_params(params: Value) -> OpenPlanResult {
             .map(str::to_string),
         // 明文密码在此只是占位,Reference 场景由调用方回填
         password: None,
-        use_tls: config.use_tls.unwrap_or(false),
+        protocol_version,
+        transport,
+        websocket_path: websocket_path(config.websocket_path.as_deref()),
+        use_tls: transport.use_tls(),
         tls_ca_pem: trimmed(config.tls_ca_pem.as_deref()),
         tls_ca_path: trimmed(config.tls_ca_path.as_deref()),
         tls_client_cert_path: trimmed(config.tls_client_cert_path.as_deref()),
         tls_client_key_path: trimmed(config.tls_client_key_path.as_deref()),
         tls_skip_verify: config.tls_skip_verify.unwrap_or(false),
         timeout: MqttConnectionConfig::default().timeout,
-        keep_alive_secs: config
-            .keep_alive_secs
-            .unwrap_or(DEFAULT_KEEP_ALIVE_SECS)
-            .max(1),
+        keep_alive_secs,
         clean_session: config.clean_session.unwrap_or(true),
         auto_subscribe: config
             .auto_subscribe
@@ -210,6 +272,9 @@ mod tests {
         assert!(plan.config.client_id.is_empty());
         assert!(plan.config.username.is_none());
         assert!(!plan.config.use_tls);
+        assert_eq!(plan.config.protocol_version, MqttProtocolVersion::V3_1_1);
+        assert_eq!(plan.config.transport, MqttTransport::Tcp);
+        assert_eq!(plan.config.websocket_path, "/mqtt");
         assert!(plan.config.clean_session);
         assert_eq!(plan.config.auto_subscribe, "#");
         assert!(plan.config.last_will.is_none());
@@ -261,6 +326,61 @@ mod tests {
         assert_eq!(plan.config.client_id, "my-client");
         assert_eq!(plan.config.keep_alive_secs, 30);
         assert!(plan.config.use_tls);
+        assert_eq!(plan.config.transport, MqttTransport::Tls);
+    }
+
+    #[test]
+    fn parses_protocol_and_websocket_transport() {
+        let plan = open_params(json!({
+            "host": "broker.local",
+            "protocol_version": "5.0",
+            "transport": "wss",
+            "use_tls": true,
+            "websocket_path": " /custom/mqtt ",
+        }))
+        .expect("MQTT 5 WSS 配置应成功");
+        assert_eq!(plan.config.protocol_version, MqttProtocolVersion::V5);
+        assert_eq!(plan.config.transport, MqttTransport::Wss);
+        assert_eq!(plan.config.websocket_path, "/custom/mqtt");
+    }
+
+    #[test]
+    fn rejects_unsupported_protocol_and_transport() {
+        for config in [
+            json!({"host": "h", "protocol_version": "3.1"}),
+            json!({"host": "h", "protocol_version": "4.0"}),
+            json!({"host": "h", "transport": "http"}),
+        ] {
+            let error = open_params(config).expect_err("非法协议或冲突配置应失败");
+            assert!(error.message.starts_with("配置错误:"), "{}", error.message);
+        }
+    }
+
+    #[test]
+    fn rejects_mqtt5_keep_alive_below_rumqttc_minimum() {
+        let error = open_params(json!({
+            "host": "h",
+            "protocol_version": "5.0",
+            "keep_alive_secs": 4,
+        }))
+        .expect_err("MQTT 5 心跳下界必须在进入 rumqttc 前拒绝");
+        assert!(
+            error
+                .message
+                .contains("MQTT 5.0 的 keep_alive_secs 不能小于 5 秒"),
+            "{}",
+            error.message
+        );
+
+        let v4 = open_params(json!({"host": "h", "keep_alive_secs": 1})).unwrap();
+        assert_eq!(v4.config.keep_alive_secs, 1);
+        let v5 = open_params(json!({
+            "host": "h",
+            "protocol_version": "5.0",
+            "keep_alive_secs": 5,
+        }))
+        .unwrap();
+        assert_eq!(v5.config.keep_alive_secs, 5);
     }
 
     #[test]

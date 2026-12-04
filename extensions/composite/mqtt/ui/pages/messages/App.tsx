@@ -12,6 +12,7 @@ import type { JSX } from "nsh";
 import { Input } from "nsh/base";
 import { invoke, SLOW_TIMEOUT_MS } from "../../lib/navop";
 import { arr, errorMessage, humanBytes, str } from "../../lib/format";
+import { inputValue } from "../../lib/input";
 import {
   Badge,
   Button,
@@ -463,7 +464,7 @@ export default function Messages() {
         >
           <Input
             value={filterText()}
-            onChange={(text) => filterText.set(text)}
+            onChange={(event) => filterText.set(inputValue(event))}
             placeholder="按 topic 过滤（子串，或 + / # 通配符）"
             style={{
               flex: 1,
@@ -511,8 +512,7 @@ export default function Messages() {
                     {clockOf(receivedAt(message()))}
                   </Text>
                   <Text
-                    numberOfLines={1}
-                    style={{ ...t.mono, flex: 1, minWidth: 0, color: c.text() }}
+                    style={{ ...t.mono, flex: 1, minWidth: 0, color: c.text(), numberOfLines: 1 }}
                   >
                     {message().topic}
                   </Text>
@@ -530,8 +530,7 @@ export default function Messages() {
                     {isRetained(message()) ? "R" : "–"}
                   </Text>
                   <Text
-                    numberOfLines={1}
-                    style={{ ...t.meta, flex: 1.1, minWidth: 0, color: c.muted() }}
+                    style={{ ...t.meta, flex: 1.1, minWidth: 0, color: c.muted(), numberOfLines: 1 }}
                   >
                     {previewOf(message())}
                   </Text>
@@ -624,12 +623,12 @@ export default function Messages() {
           }}
         >
           <Text
-            selectable
             style={{
               ...t.mono,
               fontSize: 12,
               lineHeight: 18,
               color: c.text(),
+              userSelect: "text",
             }}
           >
             {text.length > 0 ? text : "（空消息体）"}
@@ -674,7 +673,7 @@ export default function Messages() {
       <Stack scroll padding={14} gap={12}>
         <Row gap={8} style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
           <View style={{ display: "flex", flexDirection: "column", gap: 3, flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={3} style={{ ...t.mono, fontSize: 13, color: c.text() }}>
+            <Text style={{ ...t.mono, fontSize: 13, color: c.text(), numberOfLines: 3 }}>
               {message.topic}
             </Text>
             <Text style={t.meta}>

@@ -33,15 +33,9 @@ where
     let mut plan = parse_open_params(params)?;
     plan.config.password = resolve_password(ipc, state, &plan.password).await?;
 
-    // 从宿主 KV 恢复上次的订阅画像:host/port/tls/username 相同的连接共用一份。
+    // 从宿主 KV 恢复上次的订阅画像:相同协议、broker、传输与账号共用一份。
     // 键刻意不含 provider 随机生成的 client_id(否则每次 open 都换键,永远命中不了)。
-    let profile_key = host_state::profile_key(
-        &plan.config.host,
-        plan.config.port,
-        plan.config.use_tls,
-        plan.config.username.as_deref(),
-        plan.config.client_id.trim(),
-    );
+    let profile_key = host_state::profile_key(&plan.config);
     let profile =
         match host_state::load_profile(ipc, &profile_key, state.reverse_request_id()).await {
             Ok(profile) => profile.unwrap_or_else(StoredProfile::new),

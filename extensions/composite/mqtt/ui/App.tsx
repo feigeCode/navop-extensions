@@ -50,6 +50,24 @@ function routeById(id: string): RouteItem {
   return ROUTES.find((item) => item.id === id) ?? ROUTES[0];
 }
 
+function connectionSummary(config: Record<string, unknown> | undefined): string {
+  if (!config) return "已连接";
+  const version = typeof config.protocol_version === "string" ? config.protocol_version : "3.1.1";
+  const transport =
+    typeof config.transport === "string"
+      ? config.transport.toUpperCase()
+      : config.use_tls === true
+        ? "TLS"
+        : "TCP";
+  const websocketPath =
+    (transport === "WS" || transport === "WSS") && typeof config.websocket_path === "string"
+      ? config.websocket_path
+      : "/mqtt";
+  return `MQTT ${version} · ${transport}${
+    transport === "WS" || transport === "WSS" ? ` · ${websocketPath}` : ""
+  }`;
+}
+
 export default function App() {
   // 启动事实只读一次：宿主打开 tab 时给一次 route，之后 app 自己维护。
   const route = signal(resolveRoute(params.route));
@@ -90,12 +108,15 @@ export default function App() {
             gap: 2,
           }}
         >
-          <Text style={t.h1} numberOfLines={1}>
+          <Text style={{ ...t.h1, numberOfLines: 1 }}>
             {title}
           </Text>
-          <Text style={t.meta} numberOfLines={1}>
+          <Text style={{ ...t.meta, numberOfLines: 1 }}>
             {connection === null ? "未连接" : connection.name ?? "已连接"}
           </Text>
+          {connection === null ? null : (
+            <Text style={t.meta}>{connectionSummary(connection.config)}</Text>
+          )}
         </View>
         <View style={hairline()} />
         <Scroll style={{ flex: 1, minHeight: 0 }}>
@@ -139,9 +160,9 @@ export default function App() {
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text
-                    numberOfLines={1}
                     style={{
                       fontSize: 12,
+                      numberOfLines: 1,
                       fontWeight: route() === item.id ? "600" : "400",
                       color: route() === item.id ? c.text() : c.muted(),
                     }}

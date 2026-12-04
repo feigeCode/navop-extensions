@@ -12,9 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use rumqttc::{
-    AsyncClient, ConnectionError, Event, Incoming, MqttOptions, TlsConfiguration, Transport,
-};
+use rumqttc::{TlsConfiguration, Transport};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::WebPkiSupportedAlgorithms;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
@@ -22,9 +20,12 @@ use rustls::{ClientConfig, DigitallySignedStruct, Error as RustlsError, Signatur
 use tokio::sync::{Mutex, broadcast, mpsc, watch};
 use tokio::time::timeout;
 
+use crate::backend::{BrokerClient, BrokerError, BrokerEvent};
 use crate::connection::MqttConnection;
 use crate::pubsub::{MQTT_MESSAGE_CHANNEL_CAPACITY, MqttPubSubHandle};
-use crate::types::{MqttConnectionConfig, MqttError, MqttMessage, MqttQos, MqttSubscription};
+use crate::types::{
+    MqttConnectionConfig, MqttError, MqttMessage, MqttQos, MqttSubscription, MqttTransport,
+};
 
 /// 自动订阅使用的 QoS(与主仓发送默认 QoS 一致,取 AtLeastOnce)
 const AUTO_SUBSCRIBE_QOS: MqttQos = MqttQos::AtLeastOnce;
@@ -46,23 +47,34 @@ fn normalize_direct_host(host: &str) -> String {
     host.to_string()
 }
 
-fn map_qos(qos: MqttQos) -> rumqttc::QoS {
-    match qos {
-        MqttQos::AtMostOnce => rumqttc::QoS::AtMostOnce,
-        MqttQos::AtLeastOnce => rumqttc::QoS::AtLeastOnce,
-        MqttQos::ExactlyOnce => rumqttc::QoS::ExactlyOnce,
+pub(super) fn broker_addr(config: &MqttConnectionConfig, host: &str) -> Result<String, MqttError> {
+    if !config.transport.is_websocket() {
+        return Ok(host.to_string());
     }
-}
-
-/// 判断是否为致命认证错误(不应重试)
-fn is_fatal_auth_error(error: &ConnectionError) -> bool {
-    matches!(
-        error,
-        ConnectionError::ConnectionRefused(
-            rumqttc::ConnectReturnCode::BadUserNamePassword
-                | rumqttc::ConnectReturnCode::NotAuthorized
-        )
-    )
+    if host.contains(['/', '@', '?', '#']) || host.chars().any(char::is_whitespace) {
+        return Err(MqttError::Config(
+            "WebSocket 模式的 `host` 必须是主机名或 IP，不能包含 URL、路径或用户信息".to_string(),
+        ));
+    }
+    let path = config.websocket_path.trim();
+    if !path.starts_with('/')
+        || path.contains(['?', '#', '\\'])
+        || path.chars().any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return Err(MqttError::Config(
+            "`websocket_path` 必须以 `/` 开头，且不能包含查询、fragment 或空白字符".to_string(),
+        ));
+    }
+    let host = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
+    Ok(format!(
+        "{}://{host}:{}{path}",
+        config.transport.as_str(),
+        config.port
+    ))
 }
 
 /// ring 提供的签名校验算法集(跳过证书校验模式下仍需按算法集校验握手签名)
@@ -130,20 +142,17 @@ fn read_tls_material(
     if path.is_empty() {
         return Ok(None);
     }
-    std::fs::read(path).map(Some).map_err(|error| {
-        MqttError::Config(format!("读取{label}文件 `{path}` 失败: {error}"))
-    })
+    std::fs::read(path)
+        .map(Some)
+        .map_err(|error| MqttError::Config(format!("读取{label}文件 `{path}` 失败: {error}")))
 }
 
-/// 构建 TLS 传输。
-///
-/// - 未提供任何 TLS 材料:沿用 rumqttc 默认配置(系统根证书),老配置行为不变
-/// - 提供 CA(内联或路径):以该 CA 作为信任根(自签证书直接填这里即可)
-/// - 提供客户端证书/私钥:mTLS(同时必须提供 CA)
-/// - `tls_skip_verify`:接受任意服务端证书(与 mTLS 互斥)
-fn build_transport(config: &MqttConnectionConfig) -> Result<Transport, MqttError> {
+/// 构建自定义 TLS 配置；未提供材料时沿用 rumqttc 的系统根证书。
+fn build_tls_configuration(
+    config: &MqttConnectionConfig,
+) -> Result<Option<TlsConfiguration>, MqttError> {
     if !config.has_custom_tls() {
-        return Ok(Transport::tls_with_default_config());
+        return Ok(None);
     }
 
     let has_cert = !config.tls_client_cert_path.trim().is_empty();
@@ -165,9 +174,7 @@ fn build_transport(config: &MqttConnectionConfig) -> Result<Transport, MqttError
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(AcceptAnyServerCertificate))
             .with_no_client_auth();
-        return Ok(Transport::tls_with_config(TlsConfiguration::Rustls(
-            Arc::new(client_config),
-        )));
+        return Ok(Some(TlsConfiguration::Rustls(Arc::new(client_config))));
     }
 
     let Some(ca) = read_tls_material(&config.tls_ca_pem, &config.tls_ca_path, "CA 证书")? else {
@@ -176,8 +183,8 @@ fn build_transport(config: &MqttConnectionConfig) -> Result<Transport, MqttError
         ));
     };
     let client_auth = if has_cert {
-        let cert = read_tls_material("", &config.tls_client_cert_path, "客户端证书")?
-            .unwrap_or_default();
+        let cert =
+            read_tls_material("", &config.tls_client_cert_path, "客户端证书")?.unwrap_or_default();
         let key =
             read_tls_material("", &config.tls_client_key_path, "客户端私钥")?.unwrap_or_default();
         Some((cert, key))
@@ -185,17 +192,29 @@ fn build_transport(config: &MqttConnectionConfig) -> Result<Transport, MqttError
         None
     };
 
-    Ok(Transport::tls_with_config(TlsConfiguration::Simple {
+    Ok(Some(TlsConfiguration::Simple {
         ca,
         alpn: None,
         client_auth,
     }))
 }
 
+pub(super) fn build_transport(config: &MqttConnectionConfig) -> Result<Transport, MqttError> {
+    let tls = build_tls_configuration(config)?;
+    match (config.transport, tls) {
+        (MqttTransport::Tcp, _) => Ok(Transport::Tcp),
+        (MqttTransport::Ws, _) => Ok(Transport::Ws),
+        (MqttTransport::Tls, Some(config)) => Ok(Transport::tls_with_config(config)),
+        (MqttTransport::Tls, None) => Ok(Transport::tls_with_default_config()),
+        (MqttTransport::Wss, Some(config)) => Ok(Transport::wss_with_config(config)),
+        (MqttTransport::Wss, None) => Ok(Transport::wss_with_default_config()),
+    }
+}
+
 /// MQTT 连接实现(rumqttc AsyncClient + EventLoop)
 pub(crate) struct MqttConnectionImpl {
     config: MqttConnectionConfig,
-    client: Option<AsyncClient>,
+    client: Option<BrokerClient>,
     poll_task: Option<tokio::task::JoinHandle<()>>,
     connected: Arc<AtomicBool>,
     /// 事件循环存活标志:poll 任务因致命错误(如重连时认证被拒)退出后置 false,
@@ -234,13 +253,13 @@ impl MqttConnectionImpl {
         }
     }
 
-    fn require_client(&self) -> Result<&AsyncClient, MqttError> {
+    fn require_client(&self) -> Result<&BrokerClient, MqttError> {
         self.client.as_ref().ok_or(MqttError::NotConnected)
     }
 
     /// 面向「需要向 eventloop 发请求」的操作(publish/subscribe/unsubscribe)的守卫:
     /// 未连接报 NotConnected;事件循环已致命退出时报可操作的连接错误。
-    fn require_sendable_client(&self) -> Result<&AsyncClient, MqttError> {
+    fn require_sendable_client(&self) -> Result<&BrokerClient, MqttError> {
         let client = self.require_client()?;
         if !self.eventloop_alive.load(Ordering::SeqCst) {
             return Err(MqttError::Connection(EVENTLOOP_DEAD_DETAIL.to_string()));
@@ -250,12 +269,11 @@ impl MqttConnectionImpl {
 
     /// 把 rumqttc 客户端错误归类:「eventloop channel 已关闭」是连接级故障,
     /// 给出可操作文案;其余保持协议错误原样。
-    fn classify_client_error(error: rumqttc::ClientError, action: &str) -> MqttError {
-        let text = error.to_string();
-        if text.contains("Failed to send mqtt requests to eventloop") {
+    fn classify_client_error(error: String, action: &str) -> MqttError {
+        if error.contains("Failed to send mqtt requests to eventloop") {
             MqttError::Connection(EVENTLOOP_DEAD_DETAIL.to_string())
         } else {
-            MqttError::Protocol(format!("{action}: {text}"))
+            MqttError::Protocol(format!("{action}: {error}"))
         }
     }
 
@@ -327,31 +345,7 @@ impl MqttConnection for MqttConnectionImpl {
         // 回写生成的 client_id,供 group/clients 等管理视图读取
         self.config.client_id = client_id.clone();
 
-        let mut options = MqttOptions::new(client_id, &host, self.config.port);
-        options.set_keep_alive(Duration::from_secs(self.config.keep_alive_secs.max(1)));
-        options.set_clean_session(self.config.clean_session);
-        if let Some(username) = self
-            .config
-            .username
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-        {
-            let password = self.config.password.clone().unwrap_or_default();
-            options.set_credentials(username.to_string(), password);
-        }
-        if self.config.use_tls {
-            options.set_transport(build_transport(&self.config)?);
-        }
-        if let Some(will) = &self.config.last_will {
-            options.set_last_will(rumqttc::LastWill::new(
-                will.topic.clone(),
-                will.payload.clone(),
-                map_qos(will.qos),
-                will.retain,
-            ));
-        }
-
-        let (client, event_loop) = AsyncClient::new(options, MQTT_MESSAGE_CHANNEL_CAPACITY);
+        let (client, event_loop) = BrokerClient::new(&self.config, client_id, host)?;
 
         let connected = self.connected.clone();
         let connected_tx = self.connected_tx.clone();
@@ -370,15 +364,14 @@ impl MqttConnection for MqttConnectionImpl {
             let mut event_loop = event_loop;
             loop {
                 match event_loop.poll().await {
-                    Ok(Event::Incoming(Incoming::ConnAck(_))) => {
+                    Ok(BrokerEvent::Connected) => {
                         connected.store(true, Ordering::SeqCst);
                         let _ = connected_tx.send(true);
-                        // 恢复本地订阅表中的订阅(移植自 builtin.rs connect() 的重订阅循环,
-                        // 移至 ConnAck 分支以覆盖 rumqttc 自动重连后的订阅恢复)
+                        // 恢复本地订阅表中的订阅，覆盖初始连接与自动重连。
                         let to_restore = subscriptions.lock().await.clone();
                         for subscription in to_restore {
                             if let Err(error) = client
-                                .subscribe(&subscription.topic_filter, map_qos(subscription.qos))
+                                .subscribe(&subscription.topic_filter, subscription.qos)
                                 .await
                             {
                                 eprintln!(
@@ -388,35 +381,25 @@ impl MqttConnection for MqttConnectionImpl {
                             }
                         }
                     }
-                    Ok(Event::Incoming(Incoming::Disconnect)) => {
+                    Ok(BrokerEvent::Disconnected) => {
                         connected.store(false, Ordering::SeqCst);
                         let _ = connected_tx.send(false);
                     }
-                    Ok(Event::Incoming(Incoming::Publish(publish))) => {
-                        let qos = MqttQos::from_u8(publish.qos as u8).unwrap_or_default();
-                        let message = MqttMessage {
-                            topic: publish.topic.clone(),
-                            payload: publish.payload.to_vec(),
-                            qos,
-                            retain: publish.retain,
-                            received_at: chrono::Utc::now(),
-                        };
+                    Ok(BrokerEvent::Publish(message)) => {
                         // lagged 时丢弃旧消息,不影响 poll 循环
                         let _ = message_tx.send(message);
                     }
-                    Ok(_) => {}
-                    Err(error) => {
-                        if is_fatal_auth_error(&error) {
-                            // 认证被拒不应重试:通知 connect() 立即失败,
-                            // 并标记事件循环已死,阻断后续所有 client 请求。
-                            eventloop_alive.store(false, Ordering::SeqCst);
-                            let _ = fatal_tx.send(format!(
-                                "mqtt broker refused the connection (bad username or password): {error}"
-                            ));
-                            connected.store(false, Ordering::SeqCst);
-                            let _ = connected_tx.send(false);
-                            break;
-                        }
+                    Ok(BrokerEvent::Other) => {}
+                    Err(BrokerError::FatalAuth(error)) => {
+                        // 认证被拒不应重试:通知 connect() 立即失败,
+                        // 并标记事件循环已死,阻断后续所有 client 请求。
+                        eventloop_alive.store(false, Ordering::SeqCst);
+                        let _ = fatal_tx.send(error);
+                        connected.store(false, Ordering::SeqCst);
+                        let _ = connected_tx.send(false);
+                        break;
+                    }
+                    Err(BrokerError::Connection(error)) => {
                         eprintln!("mqtt: eventloop poll error, reconnecting: {error}");
                         connected.store(false, Ordering::SeqCst);
                         let _ = connected_tx.send(false);
@@ -487,7 +470,7 @@ impl MqttConnection for MqttConnectionImpl {
     ) -> Result<(), MqttError> {
         let client = self.require_sendable_client()?;
         client
-            .publish(topic, map_qos(qos), retain, payload.to_vec())
+            .publish(topic, payload, qos, retain)
             .await
             .map_err(|error| Self::classify_client_error(error, "publish failed"))?;
         Ok(())
@@ -516,7 +499,7 @@ impl MqttConnection for MqttConnectionImpl {
         // 之后既不会重试也恢复不了。
         let client = self.require_sendable_client()?;
         client
-            .subscribe(filter.as_str(), map_qos(qos))
+            .subscribe(filter.as_str(), qos)
             .await
             .map_err(|error| Self::classify_client_error(error, "subscribe failed"))?;
         let mut table = self.subscriptions.lock().await;
@@ -582,26 +565,96 @@ mod tests {
     }
 
     #[test]
-    fn qos_maps_to_rumqttc() {
-        assert_eq!(map_qos(MqttQos::AtMostOnce), rumqttc::QoS::AtMostOnce);
-        assert_eq!(map_qos(MqttQos::AtLeastOnce), rumqttc::QoS::AtLeastOnce);
-        assert_eq!(map_qos(MqttQos::ExactlyOnce), rumqttc::QoS::ExactlyOnce);
+    fn websocket_address_and_transport_are_paired() {
+        for (transport, expected) in [
+            (MqttTransport::Ws, "ws://broker.example.com:8083/mqtt"),
+            (MqttTransport::Wss, "wss://broker.example.com:443/mqtt"),
+        ] {
+            let config = MqttConnectionConfig {
+                transport,
+                use_tls: transport.use_tls(),
+                port: if transport == MqttTransport::Ws {
+                    8083
+                } else {
+                    443
+                },
+                ..MqttConnectionConfig::default()
+            };
+            assert_eq!(
+                broker_addr(&config, "broker.example.com").unwrap(),
+                expected
+            );
+            let actual = build_transport(&config).unwrap();
+            assert!(matches!(
+                (transport, actual),
+                (MqttTransport::Ws, Transport::Ws) | (MqttTransport::Wss, Transport::Wss(_))
+            ));
+        }
+
+        let ipv6 = MqttConnectionConfig {
+            transport: MqttTransport::Ws,
+            port: 8083,
+            websocket_path: "/custom/mqtt".into(),
+            ..MqttConnectionConfig::default()
+        };
+        assert_eq!(
+            broker_addr(&ipv6, "::1").unwrap(),
+            "ws://[::1]:8083/custom/mqtt"
+        );
     }
 
     #[test]
-    fn fatal_auth_errors_are_recognized() {
-        assert!(is_fatal_auth_error(&ConnectionError::ConnectionRefused(
-            rumqttc::ConnectReturnCode::BadUserNamePassword
-        )));
-        assert!(is_fatal_auth_error(&ConnectionError::ConnectionRefused(
-            rumqttc::ConnectReturnCode::NotAuthorized
-        )));
-        assert!(!is_fatal_auth_error(&ConnectionError::ConnectionRefused(
-            rumqttc::ConnectReturnCode::ServiceUnavailable
-        )));
-        assert!(!is_fatal_auth_error(&ConnectionError::Io(
-            std::io::Error::other("boom")
-        )));
+    fn tcp_and_tls_transports_are_selected_explicitly() {
+        let tcp = MqttConnectionConfig::default();
+        assert!(matches!(build_transport(&tcp).unwrap(), Transport::Tcp));
+        assert_eq!(broker_addr(&tcp, "broker.local").unwrap(), "broker.local");
+
+        let tls = MqttConnectionConfig {
+            transport: MqttTransport::Tls,
+            use_tls: true,
+            ..MqttConnectionConfig::default()
+        };
+        assert!(matches!(
+            build_transport(&tls).unwrap(),
+            Transport::Tls(TlsConfiguration::Simple { .. } | TlsConfiguration::Rustls(_))
+        ));
+    }
+
+    #[test]
+    fn invalid_websocket_address_is_rejected() {
+        let config = MqttConnectionConfig {
+            transport: MqttTransport::Ws,
+            ..MqttConnectionConfig::default()
+        };
+        for host in [
+            "ws://broker/mqtt",
+            "user@broker",
+            "broker/path",
+            "broker host",
+        ] {
+            assert!(broker_addr(&config, host).is_err(), "host={host}");
+        }
+        let config = MqttConnectionConfig {
+            websocket_path: "mqtt".into(),
+            ..config
+        };
+        assert!(broker_addr(&config, "broker").is_err());
+    }
+
+    #[test]
+    fn classify_v4_and_v5_client_errors() {
+        for error in [
+            "Failed to send mqtt requests to eventloop".to_string(),
+            "other".to_string(),
+        ] {
+            let classified =
+                MqttConnectionImpl::classify_client_error(error.clone(), "publish failed");
+            if error.starts_with("Failed") {
+                assert!(matches!(classified, MqttError::Connection(_)));
+            } else {
+                assert_eq!(classified.to_string(), "协议错误: publish failed: other");
+            }
+        }
     }
 
     #[test]
@@ -636,6 +689,11 @@ mod tests {
         assert!(!config.has_custom_tls());
         assert_eq!(config.tls_mode(), "off");
         // 无 TLS 材料 → 沿用 rumqttc 默认配置(系统根证书)
+        let config = MqttConnectionConfig {
+            transport: MqttTransport::Tls,
+            use_tls: true,
+            ..MqttConnectionConfig::default()
+        };
         let transport = build_transport(&config).expect("默认 TLS 传输应构建成功");
         assert!(matches!(
             transport,
@@ -644,6 +702,7 @@ mod tests {
 
         // 空白材料不算配置(避免表单留白触发自定义分支)
         let config = MqttConnectionConfig {
+            transport: MqttTransport::Tls,
             use_tls: true,
             tls_ca_pem: "   \n ".into(),
             tls_ca_path: "  ".into(),
@@ -656,13 +715,15 @@ mod tests {
     #[test]
     fn inline_ca_selects_custom_roots() {
         let config = MqttConnectionConfig {
+            transport: MqttTransport::Tls,
             use_tls: true,
             tls_ca_pem: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----".into(),
             ..MqttConnectionConfig::default()
         };
         assert_eq!(config.tls_mode(), "custom-ca");
-        let Transport::Tls(TlsConfiguration::Simple { ca, client_auth, .. }) =
-            build_transport(&config).expect("自定义 CA 应构建成功")
+        let Transport::Tls(TlsConfiguration::Simple {
+            ca, client_auth, ..
+        }) = build_transport(&config).expect("自定义 CA 应构建成功")
         else {
             panic!("自定义 CA 应走 TlsConfiguration::Simple");
         };
@@ -674,8 +735,13 @@ mod tests {
     fn ca_file_is_read_from_path() {
         let dir = tempfile::tempdir().expect("临时目录");
         let path = dir.path().join("ca.pem");
-        std::fs::write(&path, b"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----").unwrap();
+        std::fs::write(
+            &path,
+            b"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+        )
+        .unwrap();
         let config = MqttConnectionConfig {
+            transport: MqttTransport::Tls,
             use_tls: true,
             tls_ca_path: path.display().to_string(),
             ..MqttConnectionConfig::default()
@@ -689,6 +755,7 @@ mod tests {
 
         // 读取失败必须报配置错误(不静默降级到系统根)
         let error = transport_error(&MqttConnectionConfig {
+            transport: MqttTransport::Tls,
             use_tls: true,
             tls_ca_path: dir.path().join("missing.pem").display().to_string(),
             ..MqttConnectionConfig::default()
@@ -700,16 +767,21 @@ mod tests {
     #[test]
     fn mutual_tls_requires_cert_and_key_and_ca() {
         let cert = MqttConnectionConfig {
+            transport: MqttTransport::Tls,
             use_tls: true,
             tls_client_cert_path: "/tmp/client.pem".into(),
             tls_ca_pem: "ca".into(),
             ..MqttConnectionConfig::default()
         };
         let error = transport_error(&cert);
-        assert!(error.to_string().contains("同时提供客户端证书与私钥"), "{error}");
+        assert!(
+            error.to_string().contains("同时提供客户端证书与私钥"),
+            "{error}"
+        );
 
         // 证书/私钥齐备但没有 CA:mTLS 无法建立信任根,必须报错而不是用系统根
         let no_ca = MqttConnectionConfig {
+            transport: MqttTransport::Tls,
             use_tls: true,
             tls_client_cert_path: "/tmp/client.pem".into(),
             tls_client_key_path: "/tmp/client.key".into(),
@@ -723,6 +795,7 @@ mod tests {
     #[test]
     fn skip_verify_builds_insecure_rustls_config() {
         let config = MqttConnectionConfig {
+            transport: MqttTransport::Tls,
             use_tls: true,
             tls_skip_verify: true,
             ..MqttConnectionConfig::default()
@@ -738,6 +811,7 @@ mod tests {
 
         // 与 mTLS 互斥
         let conflicted = MqttConnectionConfig {
+            transport: MqttTransport::Tls,
             use_tls: true,
             tls_skip_verify: true,
             tls_client_cert_path: "/tmp/client.pem".into(),

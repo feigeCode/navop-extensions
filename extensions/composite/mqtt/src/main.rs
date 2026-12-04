@@ -7,6 +7,7 @@
 //! 连接测试语义在 open:连不上即失败。
 
 mod admin;
+mod backend;
 mod builtin;
 mod config;
 mod connection;

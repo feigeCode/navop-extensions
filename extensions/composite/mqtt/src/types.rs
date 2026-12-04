@@ -4,19 +4,62 @@
 //! - 去掉 `id`/`name`/`credential_reference`/`ssh_tunnel`(连接标识与凭据引用由宿主持有,
 //!   标准 §4 规定 SSH 隧道由宿主连接窗口统一提供,provider 侧不感知)
 //! - 错误文本统一携带标准 §3 前缀(`连接错误:`/`协议错误:` 等)
-//! - 协议版本固定 MQTT 3.1.1(rumqttc v4),V5 仅在主仓预留
+//! - 支持 MQTT 3.1.1(rumqttc v4)与 MQTT 5.0(rumqttc v5)
 
 use crate::contract::MiddlewareError;
 
-/// MQTT 协议版本(provider 侧固定使用 MQTT 3.1.1)
-pub(crate) const MQTT_PROTOCOL_VERSION: &str = "3.1.1";
+/// MQTT 协议版本。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum MqttProtocolVersion {
+    #[default]
+    V3_1_1,
+    V5,
+}
+
+impl MqttProtocolVersion {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::V3_1_1 => "3.1.1",
+            Self::V5 => "5.0",
+        }
+    }
+}
+
+/// MQTT 底层传输方式。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum MqttTransport {
+    #[default]
+    Tcp,
+    Tls,
+    Ws,
+    Wss,
+}
+
+impl MqttTransport {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Tcp => "tcp",
+            Self::Tls => "tls",
+            Self::Ws => "ws",
+            Self::Wss => "wss",
+        }
+    }
+
+    pub(crate) fn use_tls(self) -> bool {
+        matches!(self, Self::Tls | Self::Wss)
+    }
+
+    pub(crate) fn is_websocket(self) -> bool {
+        matches!(self, Self::Ws | Self::Wss)
+    }
+}
 
 /// MQTT 连接配置(运行时)
 #[derive(Clone, Debug)]
 pub(crate) struct MqttConnectionConfig {
     /// 主机地址
     pub host: String,
-    /// 端口(非 TLS 默认 1883,TLS 默认 8883)
+    /// 端口(缺省 1883；按 Broker 实际监听端口配置)
     pub port: u16,
     /// 客户端 ID(空串表示连接时自动生成 `navop-mqtt-<随机后缀>`,见标准 §4)
     pub client_id: String,
@@ -24,7 +67,13 @@ pub(crate) struct MqttConnectionConfig {
     pub username: Option<String>,
     /// 密码(经宿主 reverse Host API 解析 `secret://self/...` 后注入)
     pub password: Option<String>,
-    /// 是否启用 TLS
+    /// MQTT 协议版本；缺省保持 MQTT 3.1.1。
+    pub protocol_version: MqttProtocolVersion,
+    /// TCP/TLS/WebSocket 传输方式。
+    pub transport: MqttTransport,
+    /// WebSocket 请求路径；仅 ws/wss 使用。
+    pub websocket_path: String,
+    /// 是否启用 TLS（由 transport 派生，保留给旧调用方）。
     pub use_tls: bool,
     /// 自定义 CA 证书(PEM 文本;空表示用系统根证书)
     pub tls_ca_pem: String,
@@ -74,6 +123,9 @@ impl Default for MqttConnectionConfig {
             client_id: String::new(),
             username: None,
             password: None,
+            protocol_version: MqttProtocolVersion::default(),
+            transport: MqttTransport::default(),
+            websocket_path: "/mqtt".to_string(),
             use_tls: false,
             tls_ca_pem: String::new(),
             tls_ca_path: String::new(),
