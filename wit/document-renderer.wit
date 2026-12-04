@@ -3,6 +3,8 @@ package onet:extension;
 interface document-render {
     record theme {
         dark: bool,
+        /// Surface color as 0xAARRGGBB. Renderers may mask with 0x00ff_ffff
+        /// when they do not support alpha.
         background: u32,
         foreground: u32,
         border: u32,

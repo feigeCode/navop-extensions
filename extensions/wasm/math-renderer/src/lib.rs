@@ -40,13 +40,27 @@ impl Guest for MathRenderer {
 }
 
 fn with_background(mut svg: String, background: u32) -> Result<String, String> {
+    let alpha_byte = ((background >> 24) & 0xff) as u8;
+    let alpha = if alpha_byte == 0 {
+        1.0
+    } else {
+        f32::from(alpha_byte) / 255.0
+    };
+    if alpha <= f32::EPSILON {
+        return Ok(svg);
+    }
     let root_end = svg
         .find('>')
         .ok_or_else(|| "数学公式渲染器生成了无效 SVG".to_owned())?;
-    let rect = format!(
-        r##"<rect width="100%" height="100%" fill="#{:06x}"/>"##,
-        background & 0x00ff_ffff
-    );
+    let red = (background >> 16) & 0xff;
+    let green = (background >> 8) & 0xff;
+    let blue = background & 0xff;
+    let fill = if alpha >= 1.0 {
+        format!("#{red:02x}{green:02x}{blue:02x}")
+    } else {
+        format!("rgba({red},{green},{blue},{alpha:.3})")
+    };
+    let rect = format!(r##"<rect width="100%" height="100%" fill="{fill}"/>"##);
     svg.insert_str(root_end + 1, &rect);
     Ok(svg)
 }
@@ -77,6 +91,17 @@ mod tests {
         assert!(svg.starts_with(
             "<svg viewBox=\"0 0 10 10\"><rect width=\"100%\" height=\"100%\" fill=\"#f7f6f3\"/>"
         ));
+    }
+
+    #[test]
+    fn generated_svg_keeps_a_translucent_document_background() {
+        let svg = with_background(
+            "<svg viewBox=\"0 0 10 10\"><path/></svg>".to_owned(),
+            0x80112233,
+        )
+        .unwrap();
+
+        assert!(svg.contains(r#"fill="rgba(17,34,51,0.502)""#));
     }
 
     #[test]
