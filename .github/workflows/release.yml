@@ -21,6 +21,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  NSH_VERSION: v0.8.1
 
 jobs:
   prepare:
@@ -166,6 +167,61 @@ jobs:
       - name: Build Java driver
         if: ${{ matrix.language == 'java' }}
         run: bash scripts/build-java-driver.sh "${{ matrix.extension }}" "${{ matrix.target }}"
+      - uses: actions/setup-node@v4
+        if: ${{ matrix.kind == 'composite' || matrix.kind == 'tools' || matrix.kind == 'wasm' }}
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install UI dependencies
+        if: ${{ matrix.kind == 'composite' || matrix.kind == 'tools' || matrix.kind == 'wasm' }}
+        run: npm ci --ignore-scripts
+      - name: Build extension UI
+        if: ${{ matrix.kind == 'composite' || matrix.kind == 'tools' || matrix.kind == 'wasm' }}
+        shell: bash
+        env:
+          EXTENSION_ID: ${{ matrix.extension }}
+        run: |
+          set -euo pipefail
+          for kind in composite tools wasm; do
+            UI_DIR="extensions/${kind}/${EXTENSION_ID}/ui"
+            if [ -f "${UI_DIR}/nsh.json" ]; then
+              break
+            fi
+            UI_DIR=""
+          done
+          if [ -z "${UI_DIR}" ]; then
+            exit 0
+          fi
+
+          case "${RUNNER_OS}" in
+            macOS) NSH_PLATFORM="macos-$(uname -m)" ;;
+            Linux) NSH_PLATFORM="linux-$(uname -m)" ;;
+            Windows) NSH_PLATFORM="windows-x86_64" ;;
+            *) echo "::error::Unsupported runner OS: ${RUNNER_OS}"; exit 1 ;;
+          esac
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            NSH_ARCHIVE="nsh-${NSH_PLATFORM}.zip"
+          else
+            NSH_ARCHIVE="nsh-${NSH_PLATFORM}.tar.gz"
+          fi
+          NSH_BASE_URL="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
+          NSH_TOOLCHAIN="${RUNNER_TEMP}/nsh-toolchain"
+          mkdir -p "${NSH_TOOLCHAIN}"
+          curl -fL --retry 3 "${NSH_BASE_URL}/${NSH_ARCHIVE}" -o "${NSH_TOOLCHAIN}/${NSH_ARCHIVE}"
+          curl -fL --retry 3 "${NSH_BASE_URL}/${NSH_ARCHIVE}.sha256" -o "${NSH_TOOLCHAIN}/${NSH_ARCHIVE}.sha256"
+          if [ "${RUNNER_OS}" = "macOS" ]; then
+            (cd "${NSH_TOOLCHAIN}" && shasum -a 256 -c "${NSH_ARCHIVE}.sha256")
+          else
+            (cd "${NSH_TOOLCHAIN}" && sha256sum -c "${NSH_ARCHIVE}.sha256")
+          fi
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath '${NSH_TOOLCHAIN}/${NSH_ARCHIVE}' -DestinationPath '${NSH_TOOLCHAIN}' -Force"
+            NSH_BIN="${NSH_TOOLCHAIN}/nsh/bin/nsh.exe"
+          else
+            tar -xzf "${NSH_TOOLCHAIN}/${NSH_ARCHIVE}" -C "${NSH_TOOLCHAIN}"
+            NSH_BIN="${NSH_TOOLCHAIN}/nsh/bin/nsh"
+          fi
+          "${NSH_BIN}" build "${UI_DIR}" --out dist
       - name: Package
         shell: bash
         run: |
