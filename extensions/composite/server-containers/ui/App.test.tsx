@@ -8,8 +8,11 @@ import {
   filterLogLines,
   isCommandEcho,
   lastTimestamp,
+  logFollowCommand,
+  logRangeCommand,
   logSinceCommand,
   logTailCommand,
+  normalizeRangeInput,
   mergeLogLines,
   parseLogLines,
   renderLogText,
@@ -118,6 +121,31 @@ test("日志命令带时间戳：首帧取尾部，增量只取 since 之后", (
   expect(logSinceCommand("abc123", "2026-11-30T02:13:45.123456789Z")).toBe(
     "docker logs --timestamps --since '2026-11-30T02:13:45.123456789Z' 'abc123' 2>&1",
   );
+});
+
+test("流式跟随与时间段查询的命令拼装", () => {
+  expect(logFollowCommand("abc123")).toBe(
+    "docker logs --timestamps --follow --tail 200 'abc123' 2>&1",
+  );
+  expect(logRangeCommand("abc123", "2026-12-08T10:00:00", "2026-12-08T11:00:00")).toBe(
+    "docker logs --timestamps --since '2026-12-08T10:00:00' --until '2026-12-08T11:00:00' 'abc123' 2>&1 | tail -n 2000",
+  );
+  // 只给一端时另一端不出现（docker 的 --since/--until 必须成对出现才需要引号参数）。
+  expect(logRangeCommand("abc123", "", "2026-12-08T11:00:00", 50)).toBe(
+    "docker logs --timestamps --until '2026-12-08T11:00:00' 'abc123' 2>&1 | tail -n 50",
+  );
+  expect(logRangeCommand("abc123", "2026-12-08T10:00:00", "")).toBe(
+    "docker logs --timestamps --since '2026-12-08T10:00:00' 'abc123' 2>&1 | tail -n 2000",
+  );
+});
+
+test("时间段输入归一成 docker 认的格式，格式不对给出 null", () => {
+  expect(normalizeRangeInput("")).toBe("");
+  expect(normalizeRangeInput(" 2026-12-08 10:00 ")).toBe("2026-12-08T10:00:00");
+  expect(normalizeRangeInput("2026-12-08 10:00:30")).toBe("2026-12-08T10:00:30");
+  expect(normalizeRangeInput("2026-12-08T10:00")).toBe("2026-12-08T10:00:00");
+  expect(normalizeRangeInput("10:00")).toBeNull();
+  expect(normalizeRangeInput("2026-13-08 10:00")).toBe("2026-13-08T10:00:00");
 });
 
 test("日志行按时间戳前缀拆分，非时间戳行原样保留", () => {

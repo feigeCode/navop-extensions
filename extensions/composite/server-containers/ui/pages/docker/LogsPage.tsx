@@ -70,6 +70,11 @@ export default function ContainerLogsPage(props: { containerId: string }) {
         title={`容器日志 · ${name || props.containerId}`}
         subtitle={target()?.label ? `来源 ${target()?.label}` : ""}
         onPull={() => void tail.pull(target(), props.containerId)}
+        onLoadRange={(since, until) => {
+          const server = target();
+          if (server) void tail.loadRange(server, props.containerId, since, until);
+        }}
+        onBackToLive={() => tail.backToLive(target(), props.containerId)}
       />
       <View
         style={{
@@ -81,7 +86,7 @@ export default function ContainerLogsPage(props: { containerId: string }) {
         }}
       >
         <Text style={t.meta}>
-          {`实时跟随（${LOG_FOLLOW_MS / 1000}s）· 首帧 ${PAGE_TAIL_LINES} 行 · 暂停后不再自动滚动`}
+          {`实时跟随（流式优先，轮询兜底 ${LOG_FOLLOW_MS / 1000}s）· 首帧 ${PAGE_TAIL_LINES} 行 · 暂停后不再自动滚动`}
         </Text>
       </View>
     </View>

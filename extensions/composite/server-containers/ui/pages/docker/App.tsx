@@ -417,6 +417,12 @@ export default function DockerPanel() {
             tail={tail}
             title={`容器日志 · ${selectedName() || selectedId() || ""}`}
             onPull={() => void tail.pull(current(), selectedId())}
+            onLoadRange={(since, until) => {
+              const server = current();
+              const id = selectedId();
+              if (server && id !== null) void tail.loadRange(server, id, since, until);
+            }}
+            onBackToLive={() => tail.backToLive(current(), selectedId())}
             onExpand={expandLogs}
             expanded={logExpanded()}
             expandLabel={params.surface === "panel" ? "放大面板" : "在页签中打开"}
