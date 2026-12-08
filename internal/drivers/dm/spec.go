@@ -81,7 +81,7 @@ func dmSchemasSQL(cfg dbipc.Config, database string) string {
 func dmObjectsSQL(cfg dbipc.Config, database, schema string, kinds []string) string {
 	ownerFilter := ""
 	if owner := dmOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", escapeSQL(owner))
 	}
 	// 注意：不要改回 “ALL_TABLES / ALL_VIEWS 两段 UNION ALL” 的写法。
 	// 同库同 schema 实测：旧写法 350ms，下面 ALL_OBJECTS 驱动只要 186ms，
@@ -97,7 +97,7 @@ func dmColumnsSQL(cfg dbipc.Config, database, schema, table string) string {
 	owner, table := dmOwnerAndTable(database, schema, table)
 	ownerFilter := ""
 	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND c.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND c.OWNER = '%s'", escapeSQL(owner))
 	}
 	// 注意：不要改回 “LEFT JOIN ALL_COL_COMMENTS cc ON cc.OWNER = c.OWNER” 的写法。
 	// 达梦 ALL_COL_COMMENTS 的 OWNER 列是坏的（视图里 SCH→UR 关联给出了别的用户名：
@@ -108,7 +108,7 @@ func dmColumnsSQL(cfg dbipc.Config, database, schema, table string) string {
 	// 也别改成标量子查询：292 列的表 620ms，这个 join 写法只要 20ms。
 	// 类型列拼上长度/精度，否则 VARCHAR2(255)/DECIMAL(10,4) 会被设计器读成裸
 	// VARCHAR2/DECIMAL。写法与 navop 原生 Oracle 插件 list_columns 一致。
-	return fmt.Sprintf("SELECT c.COLUMN_ID, c.COLUMN_NAME, c.DATA_TYPE || CASE WHEN c.DATA_TYPE IN ('VARCHAR','VARCHAR2','NVARCHAR2','CHAR','NCHAR','RAW') THEN '(' || c.CHAR_LENGTH || ')' WHEN c.DATA_TYPE IN ('NUMBER','DECIMAL','DEC','NUMERIC') AND c.DATA_PRECISION IS NOT NULL THEN CASE WHEN c.DATA_SCALE > 0 THEN '(' || c.DATA_PRECISION || ',' || c.DATA_SCALE || ')' ELSE '(' || c.DATA_PRECISION || ')' END ELSE '' END, c.NULLABLE, c.DATA_DEFAULT, NVL(cc.COMMENTS, '') FROM ALL_TAB_COLUMNS c LEFT JOIN ALL_COL_COMMENTS cc ON cc.SCHEMA_NAME = c.OWNER AND cc.TABLE_NAME = c.TABLE_NAME AND cc.COLUMN_NAME = c.COLUMN_NAME WHERE c.TABLE_NAME = '%s'%s ORDER BY c.COLUMN_ID", upperEscapeSQL(table), ownerFilter)
+	return fmt.Sprintf("SELECT c.COLUMN_ID, c.COLUMN_NAME, c.DATA_TYPE || CASE WHEN c.DATA_TYPE IN ('VARCHAR','VARCHAR2','NVARCHAR2','CHAR','NCHAR','RAW') THEN '(' || c.CHAR_LENGTH || ')' WHEN c.DATA_TYPE IN ('NUMBER','DECIMAL','DEC','NUMERIC') AND c.DATA_PRECISION IS NOT NULL THEN CASE WHEN c.DATA_SCALE > 0 THEN '(' || c.DATA_PRECISION || ',' || c.DATA_SCALE || ')' ELSE '(' || c.DATA_PRECISION || ')' END ELSE '' END, c.NULLABLE, c.DATA_DEFAULT, NVL(cc.COMMENTS, '') FROM ALL_TAB_COLUMNS c LEFT JOIN ALL_COL_COMMENTS cc ON cc.SCHEMA_NAME = c.OWNER AND cc.TABLE_NAME = c.TABLE_NAME AND cc.COLUMN_NAME = c.COLUMN_NAME WHERE c.TABLE_NAME = '%s'%s ORDER BY c.COLUMN_ID", escapeSQL(table), ownerFilter)
 }
 
 func dmIndexesSQL(cfg dbipc.Config, database, schema, table string) string {
@@ -116,30 +116,30 @@ func dmIndexesSQL(cfg dbipc.Config, database, schema, table string) string {
 	ownerFilter := ""
 	pkOwnerFilter := ""
 	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND c.TABLE_OWNER = '%s'", upperEscapeSQL(owner))
-		pkOwnerFilter = fmt.Sprintf(" AND pk.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND c.TABLE_OWNER = '%s'", escapeSQL(owner))
+		pkOwnerFilter = fmt.Sprintf(" AND pk.OWNER = '%s'", escapeSQL(owner))
 	}
 	// 注意：不要改回 “ALL_INDEXES 驱动 + LEFT JOIN ALL_CONSTRAINTS” 的写法。
 	// 达梦无法把 TABLE_NAME/TABLE_OWNER 下推到 ALL_INDEXES，单表索引查询实测 20s 以上
 	// （同一实例 23.7s），会直接撞上上层 30s 请求超时，表现为树节点加载很慢/偶发失败。
 	// 现改为由 ALL_IND_COLUMNS（自带上表名/表所有者，字典层可直接过滤）驱动，
 	// 再在小结果集上判定主键约束，实测同样结果 <1s。
-	return fmt.Sprintf("SELECT i.INDEX_NAME, LISTAGG(c.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY c.COLUMN_POSITION), CASE WHEN i.UNIQUENESS = 'UNIQUE' THEN 'YES' ELSE 'NO' END, CASE WHEN i.INDEX_NAME IN (SELECT pk.INDEX_NAME FROM ALL_CONSTRAINTS pk WHERE pk.CONSTRAINT_TYPE = 'P' AND pk.TABLE_NAME = '%s'%s) THEN 'YES' ELSE 'NO' END, i.INDEX_TYPE FROM ALL_IND_COLUMNS c JOIN ALL_INDEXES i ON i.OWNER = c.INDEX_OWNER AND i.INDEX_NAME = c.INDEX_NAME AND i.TABLE_OWNER = c.TABLE_OWNER AND i.TABLE_NAME = c.TABLE_NAME WHERE c.TABLE_NAME = '%s'%s GROUP BY i.INDEX_NAME, i.UNIQUENESS, i.INDEX_TYPE ORDER BY i.INDEX_NAME", upperEscapeSQL(table), pkOwnerFilter, upperEscapeSQL(table), ownerFilter)
+	return fmt.Sprintf("SELECT i.INDEX_NAME, LISTAGG(c.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY c.COLUMN_POSITION), CASE WHEN i.UNIQUENESS = 'UNIQUE' THEN 'YES' ELSE 'NO' END, CASE WHEN i.INDEX_NAME IN (SELECT pk.INDEX_NAME FROM ALL_CONSTRAINTS pk WHERE pk.CONSTRAINT_TYPE = 'P' AND pk.TABLE_NAME = '%s'%s) THEN 'YES' ELSE 'NO' END, i.INDEX_TYPE FROM ALL_IND_COLUMNS c JOIN ALL_INDEXES i ON i.OWNER = c.INDEX_OWNER AND i.INDEX_NAME = c.INDEX_NAME AND i.TABLE_OWNER = c.TABLE_OWNER AND i.TABLE_NAME = c.TABLE_NAME WHERE c.TABLE_NAME = '%s'%s GROUP BY i.INDEX_NAME, i.UNIQUENESS, i.INDEX_TYPE ORDER BY i.INDEX_NAME", escapeSQL(table), pkOwnerFilter, escapeSQL(table), ownerFilter)
 }
 
 func dmForeignKeysSQL(cfg dbipc.Config, database, schema, table string) string {
 	owner, table := dmOwnerAndTable(database, schema, table)
 	ownerFilter := ""
 	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND fk.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND fk.OWNER = '%s'", escapeSQL(owner))
 	}
-	return fmt.Sprintf("SELECT fk.CONSTRAINT_NAME, LISTAGG(fkc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY fkc.POSITION), pk.OWNER, pk.TABLE_NAME, LISTAGG(pkc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY fkc.POSITION), 'NO ACTION', fk.DELETE_RULE FROM ALL_CONSTRAINTS fk JOIN ALL_CONS_COLUMNS fkc ON fkc.OWNER = fk.OWNER AND fkc.CONSTRAINT_NAME = fk.CONSTRAINT_NAME JOIN ALL_CONSTRAINTS pk ON pk.OWNER = fk.R_OWNER AND pk.CONSTRAINT_NAME = fk.R_CONSTRAINT_NAME JOIN ALL_CONS_COLUMNS pkc ON pkc.OWNER = pk.OWNER AND pkc.CONSTRAINT_NAME = pk.CONSTRAINT_NAME AND pkc.POSITION = fkc.POSITION WHERE fk.CONSTRAINT_TYPE = 'R' AND fk.TABLE_NAME = '%s'%s GROUP BY fk.CONSTRAINT_NAME, pk.OWNER, pk.TABLE_NAME, fk.DELETE_RULE ORDER BY fk.CONSTRAINT_NAME", upperEscapeSQL(table), ownerFilter)
+	return fmt.Sprintf("SELECT fk.CONSTRAINT_NAME, LISTAGG(fkc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY fkc.POSITION), pk.OWNER, pk.TABLE_NAME, LISTAGG(pkc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY fkc.POSITION), 'NO ACTION', fk.DELETE_RULE FROM ALL_CONSTRAINTS fk JOIN ALL_CONS_COLUMNS fkc ON fkc.OWNER = fk.OWNER AND fkc.CONSTRAINT_NAME = fk.CONSTRAINT_NAME JOIN ALL_CONSTRAINTS pk ON pk.OWNER = fk.R_OWNER AND pk.CONSTRAINT_NAME = fk.R_CONSTRAINT_NAME JOIN ALL_CONS_COLUMNS pkc ON pkc.OWNER = pk.OWNER AND pkc.CONSTRAINT_NAME = pk.CONSTRAINT_NAME AND pkc.POSITION = fkc.POSITION WHERE fk.CONSTRAINT_TYPE = 'R' AND fk.TABLE_NAME = '%s'%s GROUP BY fk.CONSTRAINT_NAME, pk.OWNER, pk.TABLE_NAME, fk.DELETE_RULE ORDER BY fk.CONSTRAINT_NAME", escapeSQL(table), ownerFilter)
 }
 
 func dmViewsSQL(cfg dbipc.Config, database, schema string) string {
 	ownerFilter := ""
 	if owner := dmOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND v.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND v.OWNER = '%s'", escapeSQL(owner))
 	}
 	return "SELECT v.VIEW_NAME, v.OWNER, NVL(c.COMMENTS, ''), 'NO', NVL(v.TEXT, '') FROM ALL_VIEWS v LEFT JOIN ALL_TAB_COMMENTS c ON c.OWNER = v.OWNER AND c.TABLE_NAME = v.VIEW_NAME WHERE 1 = 1" + ownerFilter + " ORDER BY v.OWNER, v.VIEW_NAME"
 }
@@ -147,7 +147,7 @@ func dmViewsSQL(cfg dbipc.Config, database, schema string) string {
 func dmFunctionsSQL(cfg dbipc.Config, database, schema string) string {
 	ownerFilter := ""
 	if owner := dmOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", escapeSQL(owner))
 	}
 	// 注意：达梦的 ALL_PROCEDURES 没有 DATA_TYPE 列，旧写法引用 p.DATA_TYPE 会直接
 	// 报错 -2207「无法解析的成员访问表达式[p.DATA_TYPE]」，导致“函数”节点加载失败。
@@ -159,9 +159,9 @@ func dmViewDefinitionSQL(cfg dbipc.Config, database, schema, view string) string
 	owner, view := dmOwnerAndTable(database, schema, view)
 	ownerFilter := ""
 	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND OWNER = '%s'", escapeSQL(owner))
 	}
-	return fmt.Sprintf("SELECT TEXT, 'NO' FROM ALL_VIEWS WHERE VIEW_NAME = '%s'%s", upperEscapeSQL(view), ownerFilter)
+	return fmt.Sprintf("SELECT TEXT, 'NO' FROM ALL_VIEWS WHERE VIEW_NAME = '%s'%s", escapeSQL(view), ownerFilter)
 }
 
 // dmDumpDDL asks the server for the official CREATE TABLE text via
@@ -171,9 +171,9 @@ func dmViewDefinitionSQL(cfg dbipc.Config, database, schema, view string) string
 func dmDumpDDL(cfg dbipc.Config, database, schema, table string) string {
 	owner, table := dmOwnerAndTable(database, schema, table)
 	if owner == "" {
-		return fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('TABLE', '%s') FROM DUAL", upperEscapeSQL(table))
+		return fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('TABLE', '%s') FROM DUAL", escapeSQL(table))
 	}
-	return fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('TABLE', '%s', '%s') FROM DUAL", upperEscapeSQL(table), upperEscapeSQL(owner))
+	return fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('TABLE', '%s', '%s') FROM DUAL", escapeSQL(table), escapeSQL(owner))
 }
 
 func dmOwner(database, schema string) string {
@@ -225,10 +225,13 @@ func stripIdentifierQuotes(value string) string {
 	return strings.Trim(strings.TrimSpace(value), `"`)
 }
 
+// escapeSQL 只做 SQL 字符串字面量转义，不做大小写折叠。
+//
+// 不要在这里把标识符 toUpper：达梦大小写敏感实例（默认，SF_GET_CASE_SENSITIVE_FLAG()=1）
+// 里用双引号创建的混合大小写 schema/表/视图，在 ALL_* 字典视图中按书写原样存储。
+// 旧的 upperEscapeSQL 会把过滤条件折成 'AIMANAGERDEV'，SQL 语法合法但命中 0 行，
+// 表现为“混合大小写的 schema 展开没有表、且没有任何报错”（issue #696）。
+// schema/表名由 navop 宿主从字典里取到后原样透传，因此这里必须精确匹配字典原值。
 func escapeSQL(value string) string {
 	return strings.ReplaceAll(value, "'", "''")
-}
-
-func upperEscapeSQL(value string) string {
-	return escapeSQL(strings.ToUpper(strings.TrimSpace(value)))
 }

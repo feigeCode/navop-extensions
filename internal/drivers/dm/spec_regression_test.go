@@ -41,8 +41,8 @@ func TestColumnsSQLReadsColumnCommentsBySchemaName(t *testing.T) {
 	for _, want := range []string{
 		"FROM ALL_TAB_COLUMNS c",
 		"ALL_COL_COMMENTS",
-		"c.TABLE_NAME = 'AI_SKILL_ABILITY_SYNC_RECORD'",
-		"c.OWNER = 'AI-MANAGER-330-DEV'",
+		"c.TABLE_NAME = 'ai_skill_ability_sync_record'",
+		"c.OWNER = 'ai-manager-330-dev'",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Fatalf("columns SQL %q does not contain %q", sql, want)
@@ -71,9 +71,9 @@ func TestSpecAvoidsSlowAndUnsupportedDamengCatalogQueries(t *testing.T) {
 	}
 	// 过滤条件必须落在驱动表（c = ALL_IND_COLUMNS）上。
 	for _, want := range []string{
-		"c.TABLE_NAME = 'AI_SKILL_ABILITY_SYNC_RECORD'",
-		"c.TABLE_OWNER = 'AI-MANAGER-330-DEV'",
-		"pk.OWNER = 'AI-MANAGER-330-DEV'",
+		"c.TABLE_NAME = 'ai_skill_ability_sync_record'",
+		"c.TABLE_OWNER = 'ai-manager-330-dev'",
+		"pk.OWNER = 'ai-manager-330-dev'",
 		"pk.CONSTRAINT_TYPE = 'P'",
 	} {
 		if !strings.Contains(indexesSQL, want) {
@@ -94,5 +94,55 @@ func TestSpecAvoidsSlowAndUnsupportedDamengCatalogQueries(t *testing.T) {
 	}
 	if !strings.Contains(functionsSQL, "LEFT JOIN ALL_ARGUMENTS a") {
 		t.Fatalf("functions SQL should read the return type from ALL_ARGUMENTS, got %q", functionsSQL)
+	}
+}
+
+// 回归（issue #696）：混合大小写的 schema 展开后取不到表，且没有任何报错。
+// 达梦大小写敏感实例（默认）里，用双引号创建的 schema/表在 ALL_* 字典视图中
+// 按书写原样存储；旧实现把所有 owner/表名过滤条件折成大写，SQL 合法但命中
+// 0 行，于是混合大小写的 schema 点开永远是空的，而全大写的 schema 恰好正常。
+// schema/表名都是宿主从字典里取到后原样透传的，这里必须精确匹配字典原值。
+func TestIdentifierFiltersKeepCatalogCase(t *testing.T) {
+	cfg := ConfigFromWireNoError(t, map[string]any{
+		"host":     "127.0.0.1",
+		"username": "SYSDBA",
+	})
+	const (
+		schemaName = "aiManagerDev"
+		tableName  = "tUserProfile"
+		viewName   = "vUserProfile"
+	)
+
+	spec := Spec()
+	cases := map[string]string{
+		"objects":        spec.SchemaSQL.Objects(cfg, "AI_M_TEST", schemaName, nil),
+		"columns":        spec.SchemaSQL.Columns(cfg, "AI_M_TEST", schemaName, tableName),
+		"indexes":        spec.SchemaSQL.Indexes(cfg, "AI_M_TEST", schemaName, tableName),
+		"foreignKeys":    spec.SchemaSQL.ForeignKeys(cfg, "AI_M_TEST", schemaName, tableName),
+		"views":          spec.SchemaSQL.Views(cfg, "AI_M_TEST", schemaName),
+		"functions":      spec.SchemaSQL.Functions(cfg, "AI_M_TEST", schemaName),
+		"viewDefinition": spec.SchemaSQL.ViewDefinition(cfg, "AI_M_TEST", schemaName, viewName),
+		"dumpDDL":        spec.SchemaSQL.DumpDDL(cfg, "AI_M_TEST", schemaName, tableName),
+	}
+	for name, sql := range cases {
+		if !strings.Contains(sql, schemaName) {
+			t.Fatalf("%s SQL must filter on the catalog spelling %q, got %q", name, schemaName, sql)
+		}
+		if strings.Contains(sql, strings.ToUpper(schemaName)) {
+			t.Fatalf("%s SQL folded the schema name to upper case, so mixed-case schemas resolve to no rows: %q", name, sql)
+		}
+	}
+	for _, name := range []string{"columns", "indexes", "foreignKeys", "viewDefinition", "dumpDDL"} {
+		sql := cases[name]
+		want := tableName
+		if name == "viewDefinition" {
+			want = viewName
+		}
+		if !strings.Contains(sql, want) {
+			t.Fatalf("%s SQL must filter on the catalog spelling %q, got %q", name, want, sql)
+		}
+		if strings.Contains(sql, strings.ToUpper(want)) {
+			t.Fatalf("%s SQL folded %q to upper case: %q", name, want, sql)
+		}
 	}
 }

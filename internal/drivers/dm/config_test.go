@@ -115,7 +115,7 @@ func TestSpecBuildsDamengMetadataSQLWithOwnerFilters(t *testing.T) {
 	}
 
 	objectsSQL := spec.SchemaSQL.Objects(cfg, "", "app's", nil)
-	for _, want := range []string{"ALL_OBJECTS", "ALL_TAB_COMMENTS", "OWNER = 'APP''S'"} {
+	for _, want := range []string{"ALL_OBJECTS", "ALL_TAB_COMMENTS", "OWNER = 'app''s'"} {
 		if !strings.Contains(objectsSQL, want) {
 			t.Fatalf("objects SQL %q does not contain %q", objectsSQL, want)
 		}
@@ -133,7 +133,7 @@ func TestSpecBuildsDamengMetadataSQLWithOwnerFilters(t *testing.T) {
 	}
 
 	columnsSQL := spec.SchemaSQL.Columns(cfg, "", "app", "demo")
-	for _, want := range []string{"ALL_TAB_COLUMNS", "ALL_COL_COMMENTS", "TABLE_NAME = 'DEMO'", "OWNER = 'APP'"} {
+	for _, want := range []string{"ALL_TAB_COLUMNS", "ALL_COL_COMMENTS", "TABLE_NAME = 'demo'", "OWNER = 'app'"} {
 		if !strings.Contains(columnsSQL, want) {
 			t.Fatalf("columns SQL %q does not contain %q", columnsSQL, want)
 		}
@@ -142,7 +142,7 @@ func TestSpecBuildsDamengMetadataSQLWithOwnerFilters(t *testing.T) {
 	indexesSQL := spec.SchemaSQL.Indexes(cfg, "", "app", "demo")
 	// 必须以 ALL_IND_COLUMNS 驱动：达梦无法把 TABLE_NAME/TABLE_OWNER 下推到 ALL_INDEXES，
 	// 旧写法单表查询要 20s+，会撞上上层 30s 请求超时。
-	for _, want := range []string{"FROM ALL_IND_COLUMNS c JOIN ALL_INDEXES i", "ALL_INDEXES", "ALL_CONSTRAINTS", "TABLE_NAME = 'DEMO'", "TABLE_OWNER = 'APP'", "LISTAGG"} {
+	for _, want := range []string{"FROM ALL_IND_COLUMNS c JOIN ALL_INDEXES i", "ALL_INDEXES", "ALL_CONSTRAINTS", "TABLE_NAME = 'demo'", "TABLE_OWNER = 'app'", "LISTAGG"} {
 		if !strings.Contains(indexesSQL, want) {
 			t.Fatalf("indexes SQL %q does not contain %q", indexesSQL, want)
 		}
@@ -152,14 +152,14 @@ func TestSpecBuildsDamengMetadataSQLWithOwnerFilters(t *testing.T) {
 	}
 
 	foreignKeysSQL := spec.SchemaSQL.ForeignKeys(cfg, "", "app", "demo")
-	for _, want := range []string{"ALL_CONSTRAINTS", "ALL_CONS_COLUMNS", "CONSTRAINT_TYPE = 'R'", "TABLE_NAME = 'DEMO'", "OWNER = 'APP'", "DELETE_RULE"} {
+	for _, want := range []string{"ALL_CONSTRAINTS", "ALL_CONS_COLUMNS", "CONSTRAINT_TYPE = 'R'", "TABLE_NAME = 'demo'", "OWNER = 'app'", "DELETE_RULE"} {
 		if !strings.Contains(foreignKeysSQL, want) {
 			t.Fatalf("foreign keys SQL %q does not contain %q", foreignKeysSQL, want)
 		}
 	}
 
 	viewsSQL := spec.SchemaSQL.Views(cfg, "", "app")
-	for _, want := range []string{"ALL_VIEWS", "ALL_TAB_COMMENTS", "OWNER = 'APP'", "'NO'"} {
+	for _, want := range []string{"ALL_VIEWS", "ALL_TAB_COMMENTS", "OWNER = 'app'", "'NO'"} {
 		if !strings.Contains(viewsSQL, want) {
 			t.Fatalf("views SQL %q does not contain %q", viewsSQL, want)
 		}
@@ -167,7 +167,7 @@ func TestSpecBuildsDamengMetadataSQLWithOwnerFilters(t *testing.T) {
 
 	functionsSQL := spec.SchemaSQL.Functions(cfg, "", "app")
 	// 达梦的 ALL_PROCEDURES 没有 DATA_TYPE 列，引用它会报 -2207 导致“函数”节点加载失败。
-	for _, want := range []string{"ALL_OBJECTS", "ALL_ARGUMENTS", "OBJECT_TYPE = 'FUNCTION'", "OWNER = 'APP'"} {
+	for _, want := range []string{"ALL_OBJECTS", "ALL_ARGUMENTS", "OBJECT_TYPE = 'FUNCTION'", "OWNER = 'app'"} {
 		if !strings.Contains(functionsSQL, want) {
 			t.Fatalf("functions SQL %q does not contain %q", functionsSQL, want)
 		}
@@ -177,7 +177,7 @@ func TestSpecBuildsDamengMetadataSQLWithOwnerFilters(t *testing.T) {
 	}
 
 	viewSQL := spec.SchemaSQL.ViewDefinition(cfg, "", "app", "v_demo")
-	for _, want := range []string{"ALL_VIEWS", "TEXT", "VIEW_NAME = 'V_DEMO'", "OWNER = 'APP'"} {
+	for _, want := range []string{"ALL_VIEWS", "TEXT", "VIEW_NAME = 'v_demo'", "OWNER = 'app'"} {
 		if !strings.Contains(viewSQL, want) {
 			t.Fatalf("view definition SQL %q does not contain %q", viewSQL, want)
 		}
@@ -191,7 +191,7 @@ func TestSpecBuildsDamengColumnsSQLFromQualifiedTable(t *testing.T) {
 	})
 
 	columnsSQL := Spec().SchemaSQL.Columns(cfg, "", "", "app.demo")
-	for _, want := range []string{"TABLE_NAME = 'DEMO'", "OWNER = 'APP'"} {
+	for _, want := range []string{"TABLE_NAME = 'demo'", "OWNER = 'app'"} {
 		if !strings.Contains(columnsSQL, want) {
 			t.Fatalf("columns SQL %q does not contain %q", columnsSQL, want)
 		}
@@ -218,22 +218,22 @@ func TestSpecBuildsDamengDumpDDL(t *testing.T) {
 	}
 
 	withoutOwner := spec.SchemaSQL.DumpDDL(cfg, "", "", "demo")
-	if withoutOwner != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'DEMO') FROM DUAL" {
+	if withoutOwner != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'demo') FROM DUAL" {
 		t.Fatalf("ownerless DumpDDL SQL = %q", withoutOwner)
 	}
 
 	withOwner := spec.SchemaSQL.DumpDDL(cfg, "APP", "APP", "demo")
-	if withOwner != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'DEMO', 'APP') FROM DUAL" {
+	if withOwner != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'demo', 'APP') FROM DUAL" {
 		t.Fatalf("owner DumpDDL SQL = %q", withOwner)
 	}
 
 	qualified := spec.SchemaSQL.DumpDDL(cfg, "", "", "app.demo")
-	if qualified != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'DEMO', 'APP') FROM DUAL" {
+	if qualified != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'demo', 'app') FROM DUAL" {
 		t.Fatalf("qualified DumpDDL SQL = %q", qualified)
 	}
 
 	escaped := spec.SchemaSQL.DumpDDL(cfg, "", "", "o'brien")
-	if !strings.Contains(escaped, "'O''BRIEN'") {
+	if !strings.Contains(escaped, "'o''brien'") {
 		t.Fatalf("DumpDDL SQL %q does not escape a single quote", escaped)
 	}
 }
