@@ -146,3 +146,18 @@ func TestIdentifierFiltersKeepCatalogCase(t *testing.T) {
 		}
 	}
 }
+
+// 回归：按字符声明的 VARCHAR(50 CHAR) 在达梦字典里记成 SCALE=7，回读必须带上
+// ' CHAR' 单位，否则文字节/字符语义的列读成同一种，改别的列时会静默改写列定义（#697）。
+func TestColumnsSQLProjectsLengthUnit(t *testing.T) {
+	cfg := ConfigFromWireNoError(t, map[string]any{
+		"host":     "127.0.0.1",
+		"username": "SYSDBA",
+	})
+	sql := Spec().SchemaSQL.Columns(cfg, "AI_M_TEST", "ai-manager-330-dev", "t")
+	for _, want := range []string{"c.CHAR_LENGTH", "c.SCALE = 7", "' CHAR'"} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("columns SQL %q does not contain %q", sql, want)
+		}
+	}
+}

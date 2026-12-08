@@ -218,7 +218,7 @@ func oracleSchemasSQL(cfg dbipc.Config, database string) string {
 func oracleObjectsSQL(cfg dbipc.Config, database, schema string, kinds []string) string {
 	ownerFilter := ""
 	if owner := oracleOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", escapeSQL(owner))
 	}
 	return "SELECT o.OBJECT_NAME, CASE o.OBJECT_TYPE WHEN 'TABLE' THEN 'table' WHEN 'VIEW' THEN 'view' WHEN 'MATERIALIZED VIEW' THEN 'materialized_view' WHEN 'SEQUENCE' THEN 'sequence' ELSE LOWER(REPLACE(o.OBJECT_TYPE, ' ', '_')) END AS KIND, NVL(c.COMMENTS, '') AS COMMENTS, o.OWNER AS SCHEMA FROM ALL_OBJECTS o LEFT JOIN ALL_TAB_COMMENTS c ON c.OWNER = o.OWNER AND c.TABLE_NAME = o.OBJECT_NAME WHERE o.OBJECT_TYPE IN (" + oracleObjectTypeList(kinds) + ")" + ownerFilter + " ORDER BY o.OWNER, o.OBJECT_NAME"
 }
@@ -227,35 +227,36 @@ func oracleColumnsSQL(cfg dbipc.Config, database, schema, table string) string {
 	owner, table := oracleOwnerAndTable(database, schema, table)
 	ownerFilter := ""
 	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND c.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND c.OWNER = '%s'", escapeSQL(owner))
 	}
 	// 类型列拼上长度/精度（与 navop 原生 Oracle 插件 list_columns 一致），
 	// 否则 VARCHAR2(255)/NUMBER(10,4) 会被设计器读成裸类型。
-	return fmt.Sprintf("SELECT c.COLUMN_ID, c.COLUMN_NAME, c.DATA_TYPE || CASE WHEN c.DATA_TYPE IN ('VARCHAR','VARCHAR2','NVARCHAR2','CHAR','NCHAR','RAW') THEN '(' || c.CHAR_LENGTH || ')' WHEN c.DATA_TYPE = 'NUMBER' AND c.DATA_PRECISION IS NOT NULL THEN CASE WHEN c.DATA_SCALE > 0 THEN '(' || c.DATA_PRECISION || ',' || c.DATA_SCALE || ')' ELSE '(' || c.DATA_PRECISION || ')' END ELSE '' END, c.NULLABLE, c.DATA_DEFAULT, NVL(cc.COMMENTS, '') FROM ALL_TAB_COLUMNS c LEFT JOIN ALL_COL_COMMENTS cc ON cc.OWNER = c.OWNER AND cc.TABLE_NAME = c.TABLE_NAME AND cc.COLUMN_NAME = c.COLUMN_NAME WHERE c.TABLE_NAME = '%s'%s ORDER BY c.COLUMN_ID", upperEscapeSQL(table), ownerFilter)
+	// CHAR_USED='C' 表示该列按字符语义声明（VARCHAR2(50 CHAR)），回读时带上单位，#697。
+	return fmt.Sprintf("SELECT c.COLUMN_ID, c.COLUMN_NAME, c.DATA_TYPE || CASE WHEN c.DATA_TYPE IN ('VARCHAR','VARCHAR2','NVARCHAR2','CHAR','NCHAR','RAW') THEN '(' || c.CHAR_LENGTH || CASE WHEN c.CHAR_USED = 'C' THEN ' CHAR' ELSE '' END || ')' WHEN c.DATA_TYPE = 'NUMBER' AND c.DATA_PRECISION IS NOT NULL THEN CASE WHEN c.DATA_SCALE > 0 THEN '(' || c.DATA_PRECISION || ',' || c.DATA_SCALE || ')' ELSE '(' || c.DATA_PRECISION || ')' END ELSE '' END, c.NULLABLE, c.DATA_DEFAULT, NVL(cc.COMMENTS, '') FROM ALL_TAB_COLUMNS c LEFT JOIN ALL_COL_COMMENTS cc ON cc.OWNER = c.OWNER AND cc.TABLE_NAME = c.TABLE_NAME AND cc.COLUMN_NAME = c.COLUMN_NAME WHERE c.TABLE_NAME = '%s'%s ORDER BY c.COLUMN_ID", escapeSQL(table), ownerFilter)
 }
 
 func oracleIndexesSQL(cfg dbipc.Config, database, schema, table string) string {
 	owner, table := oracleOwnerAndTable(database, schema, table)
 	ownerFilter := ""
 	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND i.TABLE_OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND i.TABLE_OWNER = '%s'", escapeSQL(owner))
 	}
-	return fmt.Sprintf("SELECT i.INDEX_NAME, LISTAGG(c.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY c.COLUMN_POSITION), CASE WHEN i.UNIQUENESS = 'UNIQUE' THEN 'YES' ELSE 'NO' END, CASE WHEN pk.CONSTRAINT_TYPE = 'P' THEN 'YES' ELSE 'NO' END, i.INDEX_TYPE FROM ALL_INDEXES i JOIN ALL_IND_COLUMNS c ON c.INDEX_OWNER = i.OWNER AND c.INDEX_NAME = i.INDEX_NAME LEFT JOIN ALL_CONSTRAINTS pk ON pk.OWNER = i.TABLE_OWNER AND pk.TABLE_NAME = i.TABLE_NAME AND pk.INDEX_NAME = i.INDEX_NAME AND pk.CONSTRAINT_TYPE = 'P' WHERE i.TABLE_NAME = '%s'%s GROUP BY i.INDEX_NAME, i.UNIQUENESS, pk.CONSTRAINT_TYPE, i.INDEX_TYPE ORDER BY i.INDEX_NAME", upperEscapeSQL(table), ownerFilter)
+	return fmt.Sprintf("SELECT i.INDEX_NAME, LISTAGG(c.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY c.COLUMN_POSITION), CASE WHEN i.UNIQUENESS = 'UNIQUE' THEN 'YES' ELSE 'NO' END, CASE WHEN pk.CONSTRAINT_TYPE = 'P' THEN 'YES' ELSE 'NO' END, i.INDEX_TYPE FROM ALL_INDEXES i JOIN ALL_IND_COLUMNS c ON c.INDEX_OWNER = i.OWNER AND c.INDEX_NAME = i.INDEX_NAME LEFT JOIN ALL_CONSTRAINTS pk ON pk.OWNER = i.TABLE_OWNER AND pk.TABLE_NAME = i.TABLE_NAME AND pk.INDEX_NAME = i.INDEX_NAME AND pk.CONSTRAINT_TYPE = 'P' WHERE i.TABLE_NAME = '%s'%s GROUP BY i.INDEX_NAME, i.UNIQUENESS, pk.CONSTRAINT_TYPE, i.INDEX_TYPE ORDER BY i.INDEX_NAME", escapeSQL(table), ownerFilter)
 }
 
 func oracleForeignKeysSQL(cfg dbipc.Config, database, schema, table string) string {
 	owner, table := oracleOwnerAndTable(database, schema, table)
 	ownerFilter := ""
 	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND fk.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND fk.OWNER = '%s'", escapeSQL(owner))
 	}
-	return fmt.Sprintf("SELECT fk.CONSTRAINT_NAME, LISTAGG(fkc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY fkc.POSITION), pk.OWNER, pk.TABLE_NAME, LISTAGG(pkc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY fkc.POSITION), 'NO ACTION', fk.DELETE_RULE FROM ALL_CONSTRAINTS fk JOIN ALL_CONS_COLUMNS fkc ON fkc.OWNER = fk.OWNER AND fkc.CONSTRAINT_NAME = fk.CONSTRAINT_NAME JOIN ALL_CONSTRAINTS pk ON pk.OWNER = fk.R_OWNER AND pk.CONSTRAINT_NAME = fk.R_CONSTRAINT_NAME JOIN ALL_CONS_COLUMNS pkc ON pkc.OWNER = pk.OWNER AND pkc.CONSTRAINT_NAME = pk.CONSTRAINT_NAME AND pkc.POSITION = fkc.POSITION WHERE fk.CONSTRAINT_TYPE = 'R' AND fk.TABLE_NAME = '%s'%s GROUP BY fk.CONSTRAINT_NAME, pk.OWNER, pk.TABLE_NAME, fk.DELETE_RULE ORDER BY fk.CONSTRAINT_NAME", upperEscapeSQL(table), ownerFilter)
+	return fmt.Sprintf("SELECT fk.CONSTRAINT_NAME, LISTAGG(fkc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY fkc.POSITION), pk.OWNER, pk.TABLE_NAME, LISTAGG(pkc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY fkc.POSITION), 'NO ACTION', fk.DELETE_RULE FROM ALL_CONSTRAINTS fk JOIN ALL_CONS_COLUMNS fkc ON fkc.OWNER = fk.OWNER AND fkc.CONSTRAINT_NAME = fk.CONSTRAINT_NAME JOIN ALL_CONSTRAINTS pk ON pk.OWNER = fk.R_OWNER AND pk.CONSTRAINT_NAME = fk.R_CONSTRAINT_NAME JOIN ALL_CONS_COLUMNS pkc ON pkc.OWNER = pk.OWNER AND pkc.CONSTRAINT_NAME = pk.CONSTRAINT_NAME AND pkc.POSITION = fkc.POSITION WHERE fk.CONSTRAINT_TYPE = 'R' AND fk.TABLE_NAME = '%s'%s GROUP BY fk.CONSTRAINT_NAME, pk.OWNER, pk.TABLE_NAME, fk.DELETE_RULE ORDER BY fk.CONSTRAINT_NAME", escapeSQL(table), ownerFilter)
 }
 
 func oracleViewsSQL(cfg dbipc.Config, database, schema string) string {
 	ownerFilter := ""
 	if owner := oracleOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND v.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND v.OWNER = '%s'", escapeSQL(owner))
 	}
 	return "SELECT v.VIEW_NAME, v.OWNER, NVL(c.COMMENTS, ''), 'NO', NVL(v.TEXT, '') FROM ALL_VIEWS v LEFT JOIN ALL_TAB_COMMENTS c ON c.OWNER = v.OWNER AND c.TABLE_NAME = v.VIEW_NAME WHERE 1 = 1" + ownerFilter + " ORDER BY v.OWNER, v.VIEW_NAME"
 }
@@ -263,7 +264,7 @@ func oracleViewsSQL(cfg dbipc.Config, database, schema string) string {
 func oracleFunctionsSQL(cfg dbipc.Config, database, schema string) string {
 	ownerFilter := ""
 	if owner := oracleOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", escapeSQL(owner))
 	}
 	return "SELECT o.OBJECT_NAME, o.OWNER, NVL(p.DATA_TYPE, ''), 'PL/SQL', '', o.STATUS, o.CREATED, o.LAST_DDL_TIME FROM ALL_OBJECTS o LEFT JOIN ALL_PROCEDURES p ON p.OWNER = o.OWNER AND p.OBJECT_NAME = o.OBJECT_NAME WHERE o.OBJECT_TYPE = 'FUNCTION'" + ownerFilter + " ORDER BY o.OWNER, o.OBJECT_NAME"
 }
@@ -271,7 +272,7 @@ func oracleFunctionsSQL(cfg dbipc.Config, database, schema string) string {
 func oracleProceduresSQL(cfg dbipc.Config, database, schema string) string {
 	ownerFilter := ""
 	if owner := oracleOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", escapeSQL(owner))
 	}
 	return "SELECT o.OBJECT_NAME, o.OWNER, '', 'PL/SQL', '', o.STATUS, o.CREATED, o.LAST_DDL_TIME FROM ALL_OBJECTS o WHERE o.OBJECT_TYPE = 'PROCEDURE'" + ownerFilter + " ORDER BY o.OWNER, o.OBJECT_NAME"
 }
@@ -280,11 +281,11 @@ func oracleTriggersSQL(cfg dbipc.Config, database, schema, table string) string 
 	owner, table := oracleOwnerAndTable(database, schema, table)
 	ownerFilter := ""
 	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND OWNER = '%s'", escapeSQL(owner))
 	}
 	tableFilter := ""
 	if table != "" {
-		tableFilter = fmt.Sprintf(" AND TABLE_NAME = '%s'", upperEscapeSQL(table))
+		tableFilter = fmt.Sprintf(" AND TABLE_NAME = '%s'", escapeSQL(table))
 	}
 	return "SELECT TRIGGER_NAME, TABLE_NAME, TRIGGER_TYPE, TRIGGERING_EVENT, TRIGGER_BODY, STATUS FROM ALL_TRIGGERS WHERE 1 = 1" + ownerFilter + tableFilter + " ORDER BY OWNER, TRIGGER_NAME"
 }
@@ -292,7 +293,7 @@ func oracleTriggersSQL(cfg dbipc.Config, database, schema, table string) string 
 func oracleSequencesSQL(cfg dbipc.Config, database, schema string) string {
 	ownerFilter := ""
 	if owner := oracleOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND SEQUENCE_OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND SEQUENCE_OWNER = '%s'", escapeSQL(owner))
 	}
 	return "SELECT SEQUENCE_NAME, MIN_VALUE, MAX_VALUE, INCREMENT_BY, LAST_NUMBER, CACHE_SIZE, CYCLE_FLAG FROM ALL_SEQUENCES WHERE 1 = 1" + ownerFilter + " ORDER BY SEQUENCE_OWNER, SEQUENCE_NAME"
 }
@@ -301,9 +302,9 @@ func oracleViewDefinitionSQL(cfg dbipc.Config, database, schema, view string) st
 	owner, view := oracleOwnerAndTable(database, schema, view)
 	ownerFilter := ""
 	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND OWNER = '%s'", upperEscapeSQL(owner))
+		ownerFilter = fmt.Sprintf(" AND OWNER = '%s'", escapeSQL(owner))
 	}
-	return fmt.Sprintf("SELECT TEXT, 'NO' FROM ALL_VIEWS WHERE VIEW_NAME = '%s'%s", upperEscapeSQL(view), ownerFilter)
+	return fmt.Sprintf("SELECT TEXT, 'NO' FROM ALL_VIEWS WHERE VIEW_NAME = '%s'%s", escapeSQL(view), ownerFilter)
 }
 
 // oracleDumpDDL asks the server for the official CREATE TABLE text via
@@ -312,9 +313,9 @@ func oracleViewDefinitionSQL(cfg dbipc.Config, database, schema, view string) st
 func oracleDumpDDL(cfg dbipc.Config, database, schema, table string) string {
 	owner, table := oracleOwnerAndTable(database, schema, table)
 	if owner == "" {
-		return fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('TABLE', '%s') FROM DUAL", upperEscapeSQL(table))
+		return fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('TABLE', '%s') FROM DUAL", escapeSQL(table))
 	}
-	return fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('TABLE', '%s', '%s') FROM DUAL", upperEscapeSQL(table), upperEscapeSQL(owner))
+	return fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('TABLE', '%s', '%s') FROM DUAL", escapeSQL(table), escapeSQL(owner))
 }
 
 func oracleOwner(database, schema string) string {
@@ -372,8 +373,4 @@ func stripIdentifierQuotes(value string) string {
 
 func escapeSQL(value string) string {
 	return strings.ReplaceAll(value, "'", "''")
-}
-
-func upperEscapeSQL(value string) string {
-	return escapeSQL(strings.ToUpper(strings.TrimSpace(value)))
 }

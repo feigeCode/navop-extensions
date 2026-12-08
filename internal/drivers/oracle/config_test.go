@@ -149,49 +149,49 @@ func TestSpecBuildsOracleMetadataSQLWithOwnerFilters(t *testing.T) {
 	}
 
 	objectsSQL := spec.SchemaSQL.Objects(cfg, "", "app's", []string{"table", "view"})
-	for _, want := range []string{"ALL_OBJECTS", "ALL_TAB_COMMENTS", "OWNER = 'APP''S'", "OBJECT_TYPE IN ('TABLE','VIEW')"} {
+	for _, want := range []string{"ALL_OBJECTS", "ALL_TAB_COMMENTS", "OWNER = 'app''s'", "OBJECT_TYPE IN ('TABLE','VIEW')"} {
 		if !strings.Contains(objectsSQL, want) {
 			t.Fatalf("objects SQL %q does not contain %q", objectsSQL, want)
 		}
 	}
 
 	columnsSQL := spec.SchemaSQL.Columns(cfg, "", "app", "demo")
-	for _, want := range []string{"ALL_TAB_COLUMNS", "ALL_COL_COMMENTS", "TABLE_NAME = 'DEMO'", "OWNER = 'APP'"} {
+	for _, want := range []string{"ALL_TAB_COLUMNS", "ALL_COL_COMMENTS", "TABLE_NAME = 'demo'", "OWNER = 'app'"} {
 		if !strings.Contains(columnsSQL, want) {
 			t.Fatalf("columns SQL %q does not contain %q", columnsSQL, want)
 		}
 	}
 
 	indexesSQL := spec.SchemaSQL.Indexes(cfg, "", "app", "demo")
-	for _, want := range []string{"ALL_INDEXES", "ALL_IND_COLUMNS", "TABLE_NAME = 'DEMO'", "TABLE_OWNER = 'APP'", "LISTAGG"} {
+	for _, want := range []string{"ALL_INDEXES", "ALL_IND_COLUMNS", "TABLE_NAME = 'demo'", "TABLE_OWNER = 'app'", "LISTAGG"} {
 		if !strings.Contains(indexesSQL, want) {
 			t.Fatalf("indexes SQL %q does not contain %q", indexesSQL, want)
 		}
 	}
 
 	foreignKeysSQL := spec.SchemaSQL.ForeignKeys(cfg, "", "app", "demo")
-	for _, want := range []string{"ALL_CONSTRAINTS", "ALL_CONS_COLUMNS", "CONSTRAINT_TYPE = 'R'", "TABLE_NAME = 'DEMO'", "OWNER = 'APP'"} {
+	for _, want := range []string{"ALL_CONSTRAINTS", "ALL_CONS_COLUMNS", "CONSTRAINT_TYPE = 'R'", "TABLE_NAME = 'demo'", "OWNER = 'app'"} {
 		if !strings.Contains(foreignKeysSQL, want) {
 			t.Fatalf("foreign keys SQL %q does not contain %q", foreignKeysSQL, want)
 		}
 	}
 
 	viewsSQL := spec.SchemaSQL.Views(cfg, "", "app")
-	for _, want := range []string{"ALL_VIEWS", "ALL_TAB_COMMENTS", "OWNER = 'APP'", "'NO'"} {
+	for _, want := range []string{"ALL_VIEWS", "ALL_TAB_COMMENTS", "OWNER = 'app'", "'NO'"} {
 		if !strings.Contains(viewsSQL, want) {
 			t.Fatalf("views SQL %q does not contain %q", viewsSQL, want)
 		}
 	}
 
 	functionsSQL := spec.SchemaSQL.Functions(cfg, "", "app")
-	for _, want := range []string{"ALL_OBJECTS", "ALL_PROCEDURES", "OBJECT_TYPE = 'FUNCTION'", "OWNER = 'APP'"} {
+	for _, want := range []string{"ALL_OBJECTS", "ALL_PROCEDURES", "OBJECT_TYPE = 'FUNCTION'", "OWNER = 'app'"} {
 		if !strings.Contains(functionsSQL, want) {
 			t.Fatalf("functions SQL %q does not contain %q", functionsSQL, want)
 		}
 	}
 
 	viewSQL := spec.SchemaSQL.ViewDefinition(cfg, "", "app", "v_demo")
-	for _, want := range []string{"ALL_VIEWS", "TEXT", "VIEW_NAME = 'V_DEMO'", "OWNER = 'APP'"} {
+	for _, want := range []string{"ALL_VIEWS", "TEXT", "VIEW_NAME = 'v_demo'", "OWNER = 'app'"} {
 		if !strings.Contains(viewSQL, want) {
 			t.Fatalf("view definition SQL %q does not contain %q", viewSQL, want)
 		}
@@ -227,21 +227,21 @@ func TestSpecBuildsOracleRoutineTriggerAndSequenceSQL(t *testing.T) {
 	spec := Spec()
 
 	proceduresSQL := spec.SchemaSQL.Procedures(cfg, "", "app")
-	for _, want := range []string{"ALL_OBJECTS", "OBJECT_TYPE = 'PROCEDURE'", "OWNER = 'APP'"} {
+	for _, want := range []string{"ALL_OBJECTS", "OBJECT_TYPE = 'PROCEDURE'", "OWNER = 'app'"} {
 		if !strings.Contains(proceduresSQL, want) {
 			t.Fatalf("procedures SQL %q does not contain %q", proceduresSQL, want)
 		}
 	}
 
 	triggersSQL := spec.SchemaSQL.Triggers(cfg, "", "app", "demo")
-	for _, want := range []string{"ALL_TRIGGERS", "OWNER = 'APP'", "TABLE_NAME = 'DEMO'"} {
+	for _, want := range []string{"ALL_TRIGGERS", "OWNER = 'app'", "TABLE_NAME = 'demo'"} {
 		if !strings.Contains(triggersSQL, want) {
 			t.Fatalf("triggers SQL %q does not contain %q", triggersSQL, want)
 		}
 	}
 
 	sequencesSQL := spec.SchemaSQL.Sequences(cfg, "", "app")
-	for _, want := range []string{"ALL_SEQUENCES", "SEQUENCE_OWNER = 'APP'", "INCREMENT_BY"} {
+	for _, want := range []string{"ALL_SEQUENCES", "SEQUENCE_OWNER = 'app'", "INCREMENT_BY"} {
 		if !strings.Contains(sequencesSQL, want) {
 			t.Fatalf("sequences SQL %q does not contain %q", sequencesSQL, want)
 		}
@@ -257,7 +257,7 @@ func TestSpecBuildsOracleColumnsSQLFromQualifiedTable(t *testing.T) {
 	})
 
 	columnsSQL := Spec().SchemaSQL.Columns(cfg, "", "", "app.demo")
-	for _, want := range []string{"TABLE_NAME = 'DEMO'", "OWNER = 'APP'"} {
+	for _, want := range []string{"TABLE_NAME = 'demo'", "OWNER = 'app'"} {
 		if !strings.Contains(columnsSQL, want) {
 			t.Fatalf("columns SQL %q does not contain %q", columnsSQL, want)
 		}
@@ -285,22 +285,22 @@ func TestSpecBuildsOracleDumpDDL(t *testing.T) {
 	}
 
 	withoutOwner := spec.SchemaSQL.DumpDDL(cfg, "", "", "demo")
-	if withoutOwner != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'DEMO') FROM DUAL" {
+	if withoutOwner != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'demo') FROM DUAL" {
 		t.Fatalf("ownerless DumpDDL SQL = %q", withoutOwner)
 	}
 
 	withOwner := spec.SchemaSQL.DumpDDL(cfg, "app", "app", "demo")
-	if withOwner != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'DEMO', 'APP') FROM DUAL" {
+	if withOwner != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'demo', 'app') FROM DUAL" {
 		t.Fatalf("owner DumpDDL SQL = %q", withOwner)
 	}
 
 	qualified := spec.SchemaSQL.DumpDDL(cfg, "", "", "app.demo")
-	if qualified != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'DEMO', 'APP') FROM DUAL" {
+	if qualified != "SELECT DBMS_METADATA.GET_DDL('TABLE', 'demo', 'app') FROM DUAL" {
 		t.Fatalf("qualified DumpDDL SQL = %q", qualified)
 	}
 
 	escaped := spec.SchemaSQL.DumpDDL(cfg, "", "", "o'brien")
-	if !strings.Contains(escaped, "'O''BRIEN'") {
+	if !strings.Contains(escaped, "'o''brien'") {
 		t.Fatalf("DumpDDL SQL %q does not escape a single quote", escaped)
 	}
 }
@@ -482,5 +482,53 @@ func TestSpecSkipsUnparseableTimeoutWithoutFailing(t *testing.T) {
 	}
 	if strings.Contains(dsn, "connect_timeout") {
 		t.Fatalf("dsn %q leaked the unsupported connect_timeout URL option", dsn)
+	}
+}
+
+// 回归：Schema/表名过滤必须按数据字典里的大小写拼字面量。Oracle 大小写敏感实例
+// （双引号建对象）里 "aiManagerDev" 与 "AIMANAGERDEV" 是两个不同的 owner，把条件
+// 折成大写会命中 0 行且不报错（#696）。
+func TestIdentifierFiltersKeepCatalogCase(t *testing.T) {
+	cfg := ConfigFromWireNoError(t, map[string]any{
+		"host":         "127.0.0.1",
+		"username":     "system",
+		"password":     "oracle",
+		"service_name": "orclpdb1",
+	})
+	spec := Spec()
+
+	columnsSQL := spec.SchemaSQL.Columns(cfg, "", "aiManagerDev", "tUserProfile")
+	for _, want := range []string{"OWNER = 'aiManagerDev'", "TABLE_NAME = 'tUserProfile'"} {
+		if !strings.Contains(columnsSQL, want) {
+			t.Fatalf("columns SQL %q does not contain %q", columnsSQL, want)
+		}
+	}
+	if strings.Contains(columnsSQL, "AIMANAGERDEV") {
+		t.Fatalf("columns SQL folded the mixed-case schema to upper case: %q", columnsSQL)
+	}
+
+	objectsSQL := spec.SchemaSQL.Objects(cfg, "", "aiManagerDev", []string{"table"})
+	if !strings.Contains(objectsSQL, "OWNER = 'aiManagerDev'") {
+		t.Fatalf("objects SQL %q does not keep the mixed-case owner", objectsSQL)
+	}
+	if strings.Contains(objectsSQL, "AIMANAGERDEV") {
+		t.Fatalf("objects SQL folded the mixed-case schema to upper case: %q", objectsSQL)
+	}
+}
+
+// 回归：按字符语义声明的 VARCHAR2(50 CHAR) 回读要带上单位，否则表设计器会把
+// 字节语义/字符语义的列读成同一种，改别的列时静默改写列定义（#697）。
+func TestColumnsSQLProjectsLengthUnit(t *testing.T) {
+	cfg := ConfigFromWireNoError(t, map[string]any{
+		"host":         "127.0.0.1",
+		"username":     "system",
+		"password":     "oracle",
+		"service_name": "orclpdb1",
+	})
+	sql := Spec().SchemaSQL.Columns(cfg, "", "app", "demo")
+	for _, want := range []string{"c.CHAR_LENGTH", "c.CHAR_USED = 'C'", "' CHAR'"} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("columns SQL %q does not contain %q", sql, want)
+		}
 	}
 }
