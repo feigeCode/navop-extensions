@@ -5,7 +5,7 @@ import { Editor } from "nsh/base";
 
 //#region \0nsh-app
 rt.target?.("0.8.0");
-rt.setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.19\",\"build\":22,\"development\":true}");
+rt.setup(null, null, null, null, "{\"id\":\"com.navop.server-containers\",\"name\":\"服务器容器\",\"version\":\"0.3.20\",\"build\":23,\"development\":true}");
 
 //#endregion
 //#region ../../../../packages/extension-kit/src/navop.ts
