@@ -152,6 +152,39 @@ export type TerminalSshExecResult = {
   startedAtMs: number | null;
 };
 
+/** `Terminal.sshPoll` 的结果：后台命令的当前状态。 */
+export type TerminalSshPollResult = {
+  commandId: string;
+  status: TerminalSshExecResult["status"];
+  exitCode: number | null;
+  durationMs: number;
+  stdoutBytes: number;
+  stderrBytes: number;
+};
+
+/** `Terminal.sshRead` 的结果：从绝对偏移读到的增量输出。 */
+export type TerminalSshReadResult = {
+  commandId: string;
+  stdout: string;
+  stderr: string;
+  /** 本次 stdout 首字节的绝对偏移。 */
+  stdoutStartOffset: number;
+  stderrStartOffset: number;
+  /** 下一次调用回填成 `stdoutOffset` / `stderrOffset`。 */
+  nextStdoutOffset: number;
+  nextStderrOffset: number;
+  /** 滚动缓冲区已丢弃、追不回来的字节数。 */
+  stdoutDiscardedBytes: number;
+  stderrDiscardedBytes: number;
+  truncated: boolean;
+};
+
+/** `Terminal.sshCancel` 的结果。 */
+export type TerminalSshCancelResult = {
+  commandId: string;
+  status: TerminalSshExecResult["status"];
+};
+
 export type NativeTerminalModule = {
   list(): Promise<{ sessions: unknown[] }>;
   read(options?: { sessionId?: string; lines?: number }): Promise<unknown>;
@@ -185,10 +218,25 @@ export type NativeTerminalModule = {
     command: string;
     cwd?: string;
     env?: Record<string, string>;
+    /** 缺省前台 30s；`0` 表示不设截止（仅 background，适合长跑跟随）。 */
     timeoutMs?: number;
     /** 默认 foreground。 */
     mode?: "foreground" | "background";
   }): Promise<TerminalSshExecResult>;
+  /** 轮询后台命令状态。 */
+  sshPoll(options: { commandId: string }): Promise<TerminalSshPollResult>;
+  /** 增量读取后台命令输出（绝对偏移，只拿新增部分）。 */
+  sshRead(options: {
+    commandId: string;
+    stdoutOffset?: number;
+    stderrOffset?: number;
+    limitBytes?: number;
+  }): Promise<TerminalSshReadResult>;
+  /** 取消后台命令（默认 sigint）。 */
+  sshCancel(options: {
+    commandId: string;
+    signal?: "sigint" | "sigterm";
+  }): Promise<TerminalSshCancelResult>;
 };
 
 export type NativeUiModule = {

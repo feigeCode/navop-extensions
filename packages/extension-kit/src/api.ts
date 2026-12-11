@@ -11,10 +11,19 @@
 import {
   navopNative,
   type TerminalExecResult,
+  type TerminalSshCancelResult,
   type TerminalSshExecResult,
+  type TerminalSshPollResult,
+  type TerminalSshReadResult,
 } from "./native";
 
-export type { TerminalExecResult, TerminalSshExecResult };
+export type {
+  TerminalExecResult,
+  TerminalSshCancelResult,
+  TerminalSshExecResult,
+  TerminalSshPollResult,
+  TerminalSshReadResult,
+};
 
 // -- navop.ui --
 
@@ -189,7 +198,7 @@ export async function execInTerminal(options: {
  *
  * `mode: "background"` 会立刻返回并带上 `commandId`，之后用
  * {@link pollSshCommand} / {@link readSshCommand} / {@link cancelSshCommand}
- * 跟进——这几个方法还没接到扩展能力面，需要的话先在宿主侧补。
+ * 跟进；`timeoutMs: 0` 表示不给后台命令设截止时间（长跑跟随用）。
  */
 export async function sshExec(options: {
   sessionId: string;
@@ -200,4 +209,36 @@ export async function sshExec(options: {
   mode?: "foreground" | "background";
 }): Promise<TerminalSshExecResult> {
   return (await navopNative().Terminal.sshExec(options)) as TerminalSshExecResult;
+}
+
+/**
+ * 轮询后台命令状态（配合 `sshExec({ mode: "background" })`）。
+ */
+export async function pollSshCommand(options: {
+  commandId: string;
+}): Promise<TerminalSshPollResult> {
+  return (await navopNative().Terminal.sshPoll(options)) as TerminalSshPollResult;
+}
+
+/**
+ * 增量读取后台命令输出：回填上次返回的 `nextStdoutOffset` /
+ * `nextStderrOffset`，就只会拿到新增内容。
+ */
+export async function readSshCommand(options: {
+  commandId: string;
+  stdoutOffset?: number;
+  stderrOffset?: number;
+  limitBytes?: number;
+}): Promise<TerminalSshReadResult> {
+  return (await navopNative().Terminal.sshRead(options)) as TerminalSshReadResult;
+}
+
+/**
+ * 取消后台命令（默认 `sigint`）。
+ */
+export async function cancelSshCommand(options: {
+  commandId: string;
+  signal?: "sigint" | "sigterm";
+}): Promise<TerminalSshCancelResult> {
+  return (await navopNative().Terminal.sshCancel(options)) as TerminalSshCancelResult;
 }

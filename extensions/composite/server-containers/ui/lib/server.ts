@@ -35,7 +35,15 @@ export type PanelConnection = {
   label?: string | null;
 };
 
-export const COMMAND_TIMEOUT_MS = 15_000;
+/** 一次远端命令的默认上限。宿主的 exec 通道在命令退出后 1.5s 内收尾，
+ * 所以这里主要防「命令真的卡住」；15s 的旧默认会把慢一点的 docker ps 误判成失败。 */
+export const COMMAND_TIMEOUT_MS = 30_000;
+
+/** 日志增量读取的预算：超时保留已拿到的整行，下一轮接着读，不当作错误。 */
+export const LOG_COMMAND_TIMEOUT_MS = 15_000;
+
+/** 容器 start/stop/restart 这类动作的上限。 */
+export const ACTION_COMMAND_TIMEOUT_MS = 60_000;
 
 /** 面板上下文；只有从终端侧栏打开的面板才有（tab 入口没有“当前连接”）。 */
 export function panelConnection(): PanelConnection | null {
@@ -170,23 +178,44 @@ export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+export type RunCommandOptions = {
+  timeoutMs?: number;
+  /**
+   * 超时不算失败：保留已拿到的输出，状态标成 `timed_out`。
+   * 日志这类「读多少算多少」的命令用它，避免一次慢读把整段日志变成错误。
+   */
+  allowPartial?: boolean;
+};
+
 export async function runServerCommand(
   target: ServerTarget,
   command: string,
-  timeoutMs: number = COMMAND_TIMEOUT_MS,
+  options: number | RunCommandOptions = {},
 ): Promise<CommandResult> {
+  const { timeoutMs = COMMAND_TIMEOUT_MS, allowPartial = false } =
+    typeof options === "number" ? { timeoutMs: options } : options;
   if (target.ssh) {
     const result = await sshExec({ sessionId: target.sessionId, command, timeoutMs });
-    if (result.timedOut) throw new Error(`命令超时（${timeoutMs}ms）：${command}`);
+    if (result.timedOut && !allowPartial) {
+      throw new Error(`命令超时（${timeoutMs}ms）：${command}`);
+    }
     return {
       stdout: result.stdout,
       stderr: result.stderr,
       exitCode: result.exitCode,
-      status: result.status,
+      status: result.timedOut ? "timed_out" : result.status,
     };
   }
   const result = await execInTerminal({ sessionId: target.sessionId, command, timeoutMs });
-  return { stdout: result.output, stderr: "", exitCode: result.exitCode };
+  if (result.completion === "timed_out" && !allowPartial) {
+    throw new Error(`命令超时（${timeoutMs}ms）：${command}`);
+  }
+  return {
+    stdout: result.output,
+    stderr: "",
+    exitCode: result.exitCode,
+    status: result.completion === "timed_out" ? "timed_out" : undefined,
+  };
 }
 
 /** 命令失败时给出可读原因。宿主的 SSH 通道正常结束时 exitCode 也可能
