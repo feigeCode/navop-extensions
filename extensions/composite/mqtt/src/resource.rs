@@ -100,7 +100,9 @@ impl MqttResource {
         json!({
             "standard_version": contract::STANDARD_VERSION,
             "client": "rumqttc",
-            "mqtt_version": crate::types::MQTT_PROTOCOL_VERSION,
+            "mqtt_version": config.protocol_version.as_str(),
+            "transport": config.transport.as_str(),
+            "websocket_path": config.transport.is_websocket().then_some(config.websocket_path.as_str()),
             "broker": config.server_info(),
             "client_id": config.client_id,
             "tls": config.use_tls,

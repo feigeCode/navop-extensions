@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::ipc::{IpcParts, storage_get, storage_set};
-use crate::types::{MqttQos, MqttSubscription};
+use crate::types::{MqttConnectionConfig, MqttQos, MqttSubscription};
 
 /// KV 命名空间(宿主会再叠加扩展 id,不会与其他扩展串味)
 pub(crate) const STORAGE_NAMESPACE: &str = "mqtt";
@@ -95,22 +95,37 @@ impl StoredProfile {
 /// 永远命中不了。用户名进键是为了同一 broker 上的不同账号不互相覆盖。
 /// 用 FNV-1a(自实现,零依赖)压成长度固定的短键,避免把用户名等明文留在
 /// 宿主存储的文件名/键名里。
-pub(crate) fn profile_key(
-    host: &str,
-    port: u16,
-    use_tls: bool,
-    username: Option<&str>,
-    explicit_client_id: &str,
-) -> String {
+pub(crate) fn profile_key(config: &MqttConnectionConfig) -> String {
     let mut hasher = Fnv1a64::new();
-    for part in [
-        "mqtt",
-        host,
-        &port.to_string(),
-        if use_tls { "tls" } else { "plain" },
-        username.unwrap_or(""),
-        explicit_client_id,
-    ] {
+    let port = config.port.to_string();
+    let legacy = config.protocol_version == crate::types::MqttProtocolVersion::V3_1_1
+        && matches!(
+            config.transport,
+            crate::types::MqttTransport::Tcp | crate::types::MqttTransport::Tls
+        );
+    // 旧 MQTT 3.1.1 TCP/TLS 连接沿用原键，升级后不丢失订阅画像。
+    let parts = if legacy {
+        vec![
+            "mqtt",
+            config.host.as_str(),
+            &port,
+            if config.use_tls { "tls" } else { "plain" },
+            config.username.as_deref().unwrap_or(""),
+            config.client_id.trim(),
+        ]
+    } else {
+        vec![
+            "mqtt-v2",
+            config.protocol_version.as_str(),
+            config.host.as_str(),
+            &port,
+            config.transport.as_str(),
+            config.websocket_path.as_str(),
+            config.username.as_deref().unwrap_or(""),
+            config.client_id.trim(),
+        ]
+    };
+    for part in parts {
         hasher.write(part.as_bytes());
         hasher.write(&[0x1f]);
     }
@@ -212,30 +227,33 @@ mod tests {
 
     #[test]
     fn profile_key_is_stable_and_scoped() {
-        let base = profile_key("broker.local", 1883, false, Some("alice"), "");
-        assert_eq!(
-            base,
-            profile_key("broker.local", 1883, false, Some("alice"), "")
-        );
-        assert!(base.starts_with(PROFILE_KEY_PREFIX));
-        // 每个维度都参与派生
-        assert_ne!(
-            base,
-            profile_key("broker.local", 1884, false, Some("alice"), "")
-        );
-        assert_ne!(
-            base,
-            profile_key("broker.local", 1883, true, Some("alice"), "")
-        );
-        assert_ne!(
-            base,
-            profile_key("other.local", 1883, false, Some("alice"), "")
-        );
-        assert_ne!(base, profile_key("broker.local", 1883, false, None, ""));
-        assert_ne!(
-            base,
-            profile_key("broker.local", 1883, false, Some("alice"), "cid")
-        );
+        let base = MqttConnectionConfig {
+            username: Some("alice".into()),
+            ..MqttConnectionConfig::default()
+        };
+        let key = profile_key(&base);
+        assert_eq!(key, "profile/f6d0e4f9abd3b644");
+        assert_eq!(key, profile_key(&base));
+        assert!(key.starts_with(PROFILE_KEY_PREFIX));
+
+        let mut different_port = base.clone();
+        different_port.port = 1884;
+        assert_ne!(key, profile_key(&different_port));
+        let mut different_transport = base.clone();
+        different_transport.transport = crate::types::MqttTransport::Ws;
+        assert_ne!(key, profile_key(&different_transport));
+        let mut different_version = base.clone();
+        different_version.protocol_version = crate::types::MqttProtocolVersion::V5;
+        assert_ne!(key, profile_key(&different_version));
+        let mut different_host = base.clone();
+        different_host.host = "other.local".into();
+        assert_ne!(key, profile_key(&different_host));
+        let mut anonymous = base.clone();
+        anonymous.username = None;
+        assert_ne!(key, profile_key(&anonymous));
+        let mut explicit_client = base.clone();
+        explicit_client.client_id = "cid".into();
+        assert_ne!(key, profile_key(&explicit_client));
     }
 
     #[test]

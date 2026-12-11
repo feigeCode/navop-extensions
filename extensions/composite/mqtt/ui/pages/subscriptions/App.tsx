@@ -11,6 +11,7 @@ import type { JSX } from "nsh";
 import { Input } from "nsh/base";
 import { invoke, SLOW_TIMEOUT_MS } from "../../lib/navop";
 import { arr, errorMessage, str } from "../../lib/format";
+import { inputValue } from "../../lib/input";
 import {
   Badge,
   Button,
@@ -302,7 +303,7 @@ export default function Subscriptions() {
         >
           <Input
             value={filterText()}
-            onChange={(text) => filterText.set(text)}
+            onChange={(event) => filterText.set(inputValue(event))}
             placeholder="搜索订阅模式或说明"
             style={{
               flex: 1,
@@ -343,7 +344,7 @@ export default function Subscriptions() {
           <Row gap={10} align="center">
             <Input
               value={newTopic()}
-              onChange={(text) => newTopic.set(text)}
+              onChange={(event) => newTopic.set(inputValue(event))}
               onSubmit={() => void submit()}
               placeholder="例如 sensor/+/temperature 或 devices/#"
               style={{
@@ -448,11 +449,11 @@ export default function Subscriptions() {
       >
         <Row gap={8} style={{ paddingHorizontal: 12, paddingVertical: 9 }}>
           <View style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-            <Text numberOfLines={1} style={{ ...t.mono, fontSize: 12.5, color: c.text() }}>
+            <Text style={{ ...t.mono, fontSize: 12.5, color: c.text(), numberOfLines: 1 }}>
               {subscription.name}
             </Text>
             {subscription.description.length === 0 ? null : (
-              <Text numberOfLines={1} style={t.meta}>
+              <Text style={{ ...t.meta, numberOfLines: 1 }}>
                 {subscription.description}
               </Text>
             )}

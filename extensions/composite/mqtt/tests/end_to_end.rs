@@ -14,6 +14,14 @@ use std::{
     time::Duration,
 };
 
+use async_tungstenite::{
+    tokio::accept_hdr_async,
+    tungstenite::{
+        Message,
+        handshake::server::{Request, Response},
+        http::HeaderValue,
+    },
+};
 use extension_host::{
     HostApiHandler, HostApiProvider, HostError, HostResult, NegotiationConfig, ProcessRpcSession,
     ProcessRpcSessionConfig, SpawnConfig, UniversalPluginClient,
@@ -25,10 +33,11 @@ use extension_protocol::{
     resource::{ResourceCloseParams, ResourceInvokeParams, ResourceOpenParams, ResourcePingParams},
     result_ref::ResultRef,
 };
+use futures_util::StreamExt;
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
 };
 
 // ---------------------------------------------------------------------------
@@ -43,6 +52,8 @@ struct ConnectInfo {
     password: Option<String>,
     #[allow(dead_code)]
     keep_alive: u16,
+    protocol_level: u8,
+    session_expiry: Option<u32>,
 }
 
 /// 客户端发布的一条消息
@@ -54,7 +65,7 @@ struct PublishInfo {
 }
 
 /// broker 记录的全局状态(测试侧断言用)
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct BrokerState {
     connects: Vec<ConnectInfo>,
     publishes: Vec<PublishInfo>,
@@ -78,6 +89,14 @@ struct FakeBroker {
 impl FakeBroker {
     /// 启动假 broker(监听 127.0.0.1 随机端口;reject_auth=true 时拒绝所有凭据)
     async fn start(reject_auth: bool) -> (Self, u16) {
+        Self::start_with_transport(reject_auth, false).await
+    }
+
+    async fn start_websocket() -> (Self, u16) {
+        Self::start_with_transport(false, true).await
+    }
+
+    async fn start_with_transport(reject_auth: bool, websocket: bool) -> (Self, u16) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .await
             .expect("bind fake MQTT broker");
@@ -91,6 +110,7 @@ impl FakeBroker {
             push_tx.clone(),
             sub_tx,
             reject_auth,
+            websocket,
         ));
         (
             Self {
@@ -142,6 +162,7 @@ async fn broker_accept_loop(
     push_tx: tokio::sync::broadcast::Sender<PushCommand>,
     subscription_count: tokio::sync::watch::Sender<usize>,
     reject_auth: bool,
+    websocket: bool,
 ) {
     while let Ok((stream, _)) = listener.accept().await {
         let state = Arc::clone(&state);
@@ -153,36 +174,42 @@ async fn broker_accept_loop(
             push_rx,
             subscription_count,
             reject_auth,
+            websocket,
         ));
     }
 }
 
 /// 单个客户端连接:完成 CONNECT 握手后按需响应订阅/发布/心跳
 async fn broker_connection(
-    stream: tokio::net::TcpStream,
+    stream: TcpStream,
     state: Arc<Mutex<BrokerState>>,
     mut push_rx: tokio::sync::broadcast::Receiver<PushCommand>,
     subscription_count: tokio::sync::watch::Sender<usize>,
     reject_auth: bool,
+    websocket: bool,
 ) {
-    let (mut reader, mut writer) = stream.into_split();
+    let Some(mut stream) = BrokerStream::new(stream, websocket).await else {
+        return;
+    };
 
     // 1. CONNECT -> CONNACK
-    let Some((first, rest)) = read_packet(&mut reader).await else {
+    let Some((first, rest)) = stream.read_packet().await else {
         return;
     };
     if first >> 4 != 1 {
         return; // 不是 CONNECT,直接断开
     }
     let info = parse_connect(&rest).expect("parse CONNECT");
+    let protocol_level = info.protocol_level;
     state.lock().expect("broker state lock").connects.push(info);
-    // CONNACK:session_present=0;拒绝模式下返回 BadUserNamePassword(4)
     let return_code = if reject_auth { 0x04 } else { 0x00 };
-    if writer
-        .write_all(&[0x20, 0x02, 0x00, return_code])
-        .await
-        .is_err()
-    {
+    let connack = if protocol_level == 5 {
+        let code = if reject_auth { 0x86 } else { 0x00 };
+        vec![0x20, 0x03, 0x00, code, 0x00]
+    } else {
+        vec![0x20, 0x02, 0x00, return_code]
+    };
+    if stream.write_packet(&connack).await.is_err() {
         return;
     }
     if reject_auth {
@@ -192,34 +219,39 @@ async fn broker_connection(
     // 2. 会话循环:读客户端包 / 推送消息
     loop {
         tokio::select! {
-            packet = read_packet(&mut reader) => {
+            packet = stream.read_packet() => {
                 let Some((first, rest)) = packet else { break };
                 match first >> 4 {
                     8 => {
                         // SUBSCRIBE -> SUBACK(全部授予请求的 QoS)
-                        let granted = rest.len().saturating_sub(2);
-                        if granted == 0 {
-                            break;
-                        }
                         let pkid = [rest[0], rest[1]];
+                        let filters = if protocol_level == 5 {
+                            parse_subscribe_filters(&rest, 3)
+                        } else {
+                            parse_subscribe_filters(&rest, 2)
+                        }
+                        .unwrap_or_else(|| panic!("parse SUBSCRIBE v{protocol_level}: {rest:02x?}"));
+                        let reasons = vec![0x01; filters.len()];
                         let mut suback = vec![0x90];
-                        suback.extend_from_slice(&remaining_length(2 + granted));
+                        let body_length = 2 + usize::from(protocol_level == 5) + reasons.len();
+                        suback.extend_from_slice(&remaining_length(body_length));
                         suback.extend_from_slice(&pkid);
-                        let filters = parse_subscribe_filters(&rest).expect("parse SUBSCRIBE");
+                        if protocol_level == 5 {
+                            suback.push(0);
+                        }
                         {
                             let mut state = state.lock().expect("broker state lock");
                             state.subscriptions.extend(filters.iter().cloned());
                         }
                         subscription_count.send_modify(|count| *count += filters.len());
-                        // 全部授予 QoS 1
-                        suback.extend_from_slice(&vec![0x01; granted]);
-                        if writer.write_all(&suback).await.is_err() {
+                        suback.extend_from_slice(&reasons);
+                        if stream.write_packet(&suback).await.is_err() {
                             break;
                         }
                     }
                     3 => {
                         // 客户端 PUBLISH:记录并按需 PUBACK
-                        if let Some(publish) = parse_publish(first, &rest) {
+                        if let Some(publish) = parse_publish(first, &rest, protocol_level) {
                             state
                                 .lock()
                                 .expect("broker state lock")
@@ -231,8 +263,8 @@ async fn broker_connection(
                                 });
                             if publish.qos > 0
                                 && let Some(pkid) = publish.pkid
-                                && writer
-                                    .write_all(&[0x40, 0x02, pkid[0], pkid[1]])
+                                && stream
+                                    .write_packet(&[0x40, 0x02, pkid[0], pkid[1]])
                                     .await
                                     .is_err()
                             {
@@ -242,7 +274,7 @@ async fn broker_connection(
                     }
                     12 => {
                         // PINGREQ -> PINGRESP(写失败时后续读取自然失败,无需特殊处理)
-                        let _ = writer.write_all(&[0xD0, 0x00]).await;
+                        let _ = stream.write_packet(&[0xD0, 0x00]).await;
                     }
                     14 => break, // DISCONNECT
                     _ => {}
@@ -250,8 +282,8 @@ async fn broker_connection(
             }
             command = push_rx.recv() => {
                 if let Ok(command) = command {
-                    let packet = encode_publish_qos0(&command.topic, &command.payload);
-                    if writer.write_all(&packet).await.is_err() {
+                    let packet = encode_publish_qos0(&command.topic, &command.payload, protocol_level);
+                    if stream.write_packet(&packet).await.is_err() {
                         break;
                     }
                 }
@@ -260,8 +292,61 @@ async fn broker_connection(
     }
 }
 
+enum BrokerStream {
+    Tcp(TcpStream),
+    WebSocket(
+        Box<async_tungstenite::WebSocketStream<async_tungstenite::tokio::TokioAdapter<TcpStream>>>,
+    ),
+}
+
+impl BrokerStream {
+    #[allow(clippy::result_large_err)] // async-tungstenite 握手回调固定使用 Response<ErrorResponse>
+    async fn new(stream: TcpStream, websocket: bool) -> Option<Self> {
+        if !websocket {
+            return Some(Self::Tcp(stream));
+        }
+        let stream = accept_hdr_async(stream, |request: &Request, mut response: Response| {
+            assert_eq!(request.uri().path(), "/mqtt");
+            assert_eq!(
+                request.headers().get("sec-websocket-protocol"),
+                Some(&HeaderValue::from_static("mqtt"))
+            );
+            response
+                .headers_mut()
+                .insert("sec-websocket-protocol", HeaderValue::from_static("mqtt"));
+            Ok(response)
+        })
+        .await
+        .ok()?;
+        Some(Self::WebSocket(Box::new(stream)))
+    }
+
+    async fn read_packet(&mut self) -> Option<(u8, Vec<u8>)> {
+        match self {
+            Self::Tcp(stream) => read_tcp_packet(stream).await,
+            Self::WebSocket(stream) => loop {
+                match stream.next().await?.ok()? {
+                    Message::Binary(packet) => return decode_packet(&packet),
+                    Message::Close(_) => return None,
+                    _ => {}
+                }
+            },
+        }
+    }
+
+    async fn write_packet(&mut self, packet: &[u8]) -> Result<(), ()> {
+        match self {
+            Self::Tcp(stream) => stream.write_all(packet).await.map_err(|_| ()),
+            Self::WebSocket(stream) => stream
+                .send(Message::binary(packet.to_vec()))
+                .await
+                .map_err(|_| ()),
+        }
+    }
+}
+
 /// 读取一个 MQTT 包:返回(首字节,剩余长度载荷)
-async fn read_packet<S: AsyncReadExt + Unpin>(stream: &mut S) -> Option<(u8, Vec<u8>)> {
+async fn read_tcp_packet(stream: &mut TcpStream) -> Option<(u8, Vec<u8>)> {
     let mut first = [0u8; 1];
     stream.read_exact(&mut first).await.ok()?;
     let mut length = 0usize;
@@ -280,15 +365,58 @@ async fn read_packet<S: AsyncReadExt + Unpin>(stream: &mut S) -> Option<(u8, Vec
     Some((first[0], rest))
 }
 
-/// 解析 CONNECT 载荷(MQTT 3.1.1)
+fn decode_packet(packet: &[u8]) -> Option<(u8, Vec<u8>)> {
+    let first = *packet.first()?;
+    let mut pos = 1usize;
+    let length = variable_length(packet, &mut pos)?;
+    let rest = packet.get(pos..pos + length)?.to_vec();
+    (pos + length == packet.len()).then_some((first, rest))
+}
+
+fn variable_length(bytes: &[u8], pos: &mut usize) -> Option<usize> {
+    let mut value = 0usize;
+    let mut multiplier = 1usize;
+    for _ in 0..4 {
+        let byte = *bytes.get(*pos)?;
+        *pos += 1;
+        value += usize::from(byte & 0x7f) * multiplier;
+        if byte & 0x80 == 0 {
+            return Some(value);
+        }
+        multiplier *= 128;
+    }
+    None
+}
+
+/// 解析 CONNECT 载荷(MQTT 3.1.1 / 5.0)
 fn parse_connect(rest: &[u8]) -> Option<ConnectInfo> {
     let mut pos = 0usize;
-    let name_len = be_u16(rest, &mut pos)?;
-    pos += name_len as usize; // 协议名 "MQTT"
-    pos += 1; // 协议级别 4
+    let name = read_mqtt_string(rest, &mut pos)?;
+    (name == "MQTT").then_some(())?;
+    let protocol_level = *rest.get(pos)?;
+    pos += 1;
     let flags = *rest.get(pos)?;
     pos += 1;
     let keep_alive = be_u16(rest, &mut pos)?;
+    let mut session_expiry = None;
+    if protocol_level == 5 {
+        let property_length = variable_length(rest, &mut pos)?;
+        let end = pos + property_length;
+        while pos < end {
+            let property = *rest.get(pos)?;
+            pos += 1;
+            match property {
+                0x11 => {
+                    session_expiry =
+                        Some(u32::from_be_bytes(rest.get(pos..pos + 4)?.try_into().ok()?));
+                    pos += 4;
+                }
+                _ => return None,
+            }
+        }
+        (pos == end).then_some(())?;
+    }
+    (flags & 0x04 == 0).then_some(())?;
     let client_id = read_mqtt_string(rest, &mut pos)?;
     let username = if flags & 0x80 != 0 {
         Some(read_mqtt_string(rest, &mut pos)?)
@@ -307,16 +435,17 @@ fn parse_connect(rest: &[u8]) -> Option<ConnectInfo> {
         username,
         password,
         keep_alive,
+        protocol_level,
+        session_expiry,
     })
 }
 
 /// 解析 SUBSCRIBE 载荷中的过滤器列表
-fn parse_subscribe_filters(rest: &[u8]) -> Option<Vec<String>> {
-    let mut pos = 2usize; // 跳过报文标识符
+fn parse_subscribe_filters(rest: &[u8], mut pos: usize) -> Option<Vec<String>> {
     let mut filters = Vec::new();
     while pos < rest.len() {
         filters.push(read_mqtt_string(rest, &mut pos)?);
-        pos += 1; // 请求的 QoS
+        pos += 1; // 请求的 QoS / MQTT 5 订阅选项
     }
     Some(filters)
 }
@@ -330,7 +459,7 @@ struct ClientPublish {
 }
 
 /// 解析客户端 PUBLISH 载荷
-fn parse_publish(first: u8, rest: &[u8]) -> Option<ClientPublish> {
+fn parse_publish(first: u8, rest: &[u8], protocol_level: u8) -> Option<ClientPublish> {
     let qos = (first >> 1) & 0x03;
     let mut pos = 0usize;
     let topic = read_mqtt_string(rest, &mut pos)?;
@@ -341,6 +470,10 @@ fn parse_publish(first: u8, rest: &[u8]) -> Option<ClientPublish> {
     } else {
         None
     };
+    if protocol_level == 5 {
+        let property_length = variable_length(rest, &mut pos)?;
+        (property_length == 0).then_some(())?;
+    }
     Some(ClientPublish {
         topic,
         pkid,
@@ -350,12 +483,16 @@ fn parse_publish(first: u8, rest: &[u8]) -> Option<ClientPublish> {
 }
 
 /// 编码 broker -> 客户端的 QoS 0 PUBLISH
-fn encode_publish_qos0(topic: &str, payload: &[u8]) -> Vec<u8> {
+fn encode_publish_qos0(topic: &str, payload: &[u8], protocol_level: u8) -> Vec<u8> {
     let mut packet = vec![0x30];
-    let body_len = 2 + topic.len() + payload.len();
+    let properties_length = usize::from(protocol_level == 5);
+    let body_len = 2 + topic.len() + properties_length + payload.len();
     packet.extend_from_slice(&remaining_length(body_len));
     packet.extend_from_slice(&(topic.len() as u16).to_be_bytes());
     packet.extend_from_slice(topic.as_bytes());
+    if protocol_level == 5 {
+        packet.push(0);
+    }
     packet.extend_from_slice(payload);
     packet
 }
@@ -574,6 +711,7 @@ fn open_params(port: u16) -> ResourceOpenParams {
             "username": "mqtt-user",
             "client_id": "",
             "keep_alive_secs": 60,
+            "use_tls": false,
             "credential_refs": {"password": "secret://self/7:password"},
         }),
         metadata: None,
@@ -642,6 +780,100 @@ fn assert_resource_closed(error: HostError) {
 // ---------------------------------------------------------------------------
 
 /// 标准 §3 全方法往返:能力位、订阅列表、消息流入缓冲、发送、指标、客户端视图
+#[tokio::test]
+async fn mqtt5_and_websocket_roundtrip_through_real_provider() {
+    for (protocol_version, transport) in [("3.1.1", "ws"), ("5.0", "tcp"), ("5.0", "ws")] {
+        let (broker, port) = if transport == "ws" {
+            FakeBroker::start_websocket().await
+        } else {
+            FakeBroker::start(false).await
+        };
+        let harness = harness(true).await;
+        let mut params = open_params(port);
+        params.config["protocol_version"] = json!(protocol_version);
+        params.config["transport"] = json!(transport);
+        params.config["websocket_path"] = json!("/mqtt");
+        params.config["clean_session"] = json!(false);
+        let opened = harness
+            .client
+            .open_resource(&params)
+            .await
+            .unwrap_or_else(|error| panic!("open {protocol_version}/{transport}: {error}"));
+        let metadata = opened.metadata.expect("open metadata");
+        assert_eq!(protocol_version, metadata["mqtt_version"]);
+        assert_eq!(transport, metadata["transport"]);
+        assert!(
+            broker.wait_subscriptions(1).await,
+            "{protocol_version}/{transport} 自动订阅失败"
+        );
+
+        inline(
+            &harness.client,
+            &opened.resource_id,
+            "middleware/message/send",
+            json!({"topic": "matrix/test", "body": [1, 2, 3], "properties": [["qos", "1"]]}),
+        )
+        .await;
+        let query = json!({"ByTimeWindow": {
+            "topic": "#", "begin_unix_ms": 0, "end_unix_ms": i64::MAX,
+            "page": 1, "page_size": 10,
+        }});
+        let mut received = false;
+        for _ in 0..100 {
+            broker.push("matrix/test", b"broker push");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let page = inline(
+                &harness.client,
+                &opened.resource_id,
+                "middleware/message/query",
+                query.clone(),
+            )
+            .await;
+            if !page["messages"].as_array().is_none_or(Vec::is_empty) {
+                received = true;
+                break;
+            }
+        }
+        assert!(
+            received,
+            "{protocol_version}/{transport} 未收到 broker 推送"
+        );
+        assert!(
+            wait_until(Duration::from_secs(5), Duration::from_millis(25), || {
+                broker.with_state(|state| {
+                    state.publishes.iter().any(|publish| {
+                        publish.topic == "matrix/test" && publish.payload == [1, 2, 3]
+                    })
+                })
+            })
+            .await
+        );
+        let state = (*broker.state.lock().expect("broker state lock")).clone();
+        assert_eq!(1, state.connects.len());
+        assert_eq!(
+            if protocol_version == "5.0" { 5 } else { 4 },
+            state.connects[0].protocol_level
+        );
+        let expected_expiry = (protocol_version == "5.0").then_some(u32::MAX);
+        assert_eq!(expected_expiry, state.connects[0].session_expiry);
+        assert!(
+            state
+                .publishes
+                .iter()
+                .any(|publish| publish.topic == "matrix/test" && publish.payload == [1, 2, 3])
+        );
+        drop(state);
+        harness
+            .client
+            .close_resource(&ResourceCloseParams {
+                resource_id: opened.resource_id,
+            })
+            .await
+            .expect("close resource");
+        harness.session.shutdown().await;
+    }
+}
+
 #[tokio::test]
 async fn provider_roundtrips_standard_methods_against_fake_broker() {
     let (broker, port) = FakeBroker::start(false).await;

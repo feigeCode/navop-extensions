@@ -2,7 +2,7 @@
 // 页面自己决定调哪个 provider 方法。
 import { cleanup, signal, Text, View } from "nsh";
 import type { JSX, ViewStyle } from "nsh";
-import { invoke, SLOW_TIMEOUT_MS } from "../../lib/navop";
+import { invoke, params, SLOW_TIMEOUT_MS } from "../../lib/navop";
 import { arr, errorMessage, str } from "../../lib/format";
 import {
   Badge,
@@ -53,6 +53,25 @@ const OPERATIONS: Record<string, string> = {
  * `group_clients(_group)` 忽略该值、返回本地连接自身。这里必须显式给一个非空值，
  * 否则 provider 会以 -32602 拒绝（重写前的工作台声明里同样是写死 `"local"`）。 */
 const LOCAL_GROUP = "local";
+
+function connectionDetails() {
+  const config = params.connection?.config ?? {};
+  const transport =
+    typeof config.transport === "string"
+      ? config.transport.toUpperCase()
+      : config.use_tls === true
+        ? "TLS"
+        : "TCP";
+  const host = typeof config.host === "string" && config.host.length > 0 ? config.host : "-";
+  const port = typeof config.port === "number" || typeof config.port === "string" ? config.port : "-";
+  const path = typeof config.websocket_path === "string" ? config.websocket_path : "/mqtt";
+  return {
+    transport,
+    broker: `${host}:${port}`,
+    websocket: transport === "WS" || transport === "WSS" ? path : "不适用",
+    security: transport === "TLS" || transport === "WSS" ? "TLS 加密" : "明文连接",
+  };
+}
 
 /** 调一次 provider 方法；把失败折成一句人话。`confirmed` 仅为兼容旧调用点。 */
 async function dispatch(
@@ -274,8 +293,8 @@ export default function Overview() {
             </If>
             <Row gap={4}>
               <Text style={t.label}>Broker</Text>
-              <Text numberOfLines={1} style={t.mono}>
-                {str(conn(), "client_addr", "provider 未返回")}
+              <Text style={{ ...t.mono, numberOfLines: 1 }}>
+                {connectionDetails().broker}
               </Text>
             </Row>
             <Row gap={4}>
@@ -283,8 +302,12 @@ export default function Overview() {
               <Text style={t.mono}>{str(conn(), "version", "MQTT 3.1.1")}</Text>
             </Row>
             <Row gap={4}>
+              <Text style={t.label}>传输</Text>
+              <Badge text={connectionDetails().transport} tone="info" />
+            </Row>
+            <Row gap={4}>
               <Text style={t.label}>客户端</Text>
-              <Text numberOfLines={1} style={t.mono}>
+              <Text style={{ ...t.mono, numberOfLines: 1 }}>
                 {str(conn(), "client_id", "-")}
               </Text>
             </Row>
@@ -386,14 +409,17 @@ export default function Overview() {
             </View>
           </Card>
 
-          <Card title="连接信息" hint="metrics / listClients 的原样字段">
+          <Card title="连接信息" hint="连接配置与实时会话状态">
             <KeyValue
               columns={2}
               rows={[
                 ["客户端 ID", str(conn(), "client_id", "-")],
                 ["协议版本", str(conn(), "version", "-")],
+                ["Broker", connectionDetails().broker],
+                ["传输方式", connectionDetails().transport],
+                ["连接安全", connectionDetails().security],
+                ["WebSocket 路径", connectionDetails().websocket],
                 ["客户端语言", str(conn(), "language", "-")],
-                ["客户端地址", str(conn(), "client_addr", "provider 未返回")],
                 ["连接数", count(numberField(m(), "connection_count"))],
                 ["订阅过滤器", `${filters().length} 个`],
                 ["今日接收", `${count(today())} 条`],
@@ -413,7 +439,7 @@ export default function Overview() {
               else={
                 <View style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   {filters().map((filter) => (
-                    <Text numberOfLines={1} style={t.mono}>
+                    <Text style={{ ...t.mono, numberOfLines: 1 }}>
                       {filter}
                     </Text>
                   ))}

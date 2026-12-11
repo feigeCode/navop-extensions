@@ -1,7 +1,7 @@
 // MQTT 概览页的行为测试：宿主只提供两个 provider 方法
 // （`middleware/metrics` 与 `middleware/group/clients`），页面自己算速率。
 import { expect, open, test } from "nsh/test";
-import { hostHandlers, TEST_PARAMS } from "../../lib/test-host";
+import { hostHandlers, TEST_CONNECTION, TEST_PARAMS } from "../../lib/test-host";
 
 const state = { received: 1333, sent: 2008, fail: false, groups: [] as unknown[] };
 
@@ -32,7 +32,7 @@ const handlers = hostHandlers({
           client_id: "navop-1",
           client_addr: null,
           language: "RUST",
-          version: "MQTT 3.1.1",
+          version: "MQTT 5.0",
           subscriptions: ["sensors/#", "devices/+/state"],
         },
       ],
@@ -47,7 +47,24 @@ test("概览：状态条、指标、速率快照与自动刷新", async () => {
   state.groups = [];
 
   const app = await open("../../App.tsx", {
-    host: { params: { ...TEST_PARAMS, route: "overview", backends: ["resource"] }, handlers },
+    host: {
+      params: {
+        ...TEST_PARAMS,
+        route: "overview",
+        backends: ["resource"],
+        connection: {
+          ...TEST_CONNECTION,
+          config: {
+            host: "broker.example.com",
+            port: 443,
+            protocol_version: "5.0",
+            transport: "wss",
+            websocket_path: "/custom/mqtt",
+          },
+        },
+      },
+      handlers,
+    },
     clock: {},
     width: 1280,
     height: 900,
@@ -61,35 +78,57 @@ test("概览：状态条、指标、速率快照与自动刷新", async () => {
   const texts = app.texts();
   expect(texts).toContain("MQTT 连接");
   expect(texts).toContain("navop-1");
-  expect(texts).toContain("MQTT 3.1.1");
-  // provider 不回填 client_addr，页面显示占位而不是空白。
-  expect(texts).toContain("provider 未返回");
+  expect(texts).toContain("MQTT 5.0");
+  expect(texts).toContain("WSS");
+  expect(texts).toContain("broker.example.com:443");
+  expect(texts).toContain("TLS 加密");
+  expect(texts).toContain("/custom/mqtt");
+  expect(texts.includes("provider 未返回")).toBe(false);
   expect(texts).toContain("1,333");
   expect(texts).toContain("2,008");
   expect(texts).toContain("sensors/#");
 
-  // 两次采样求差：2 秒内多收 100 条、多发 1000 条 → 50.0 /s、500.0 /s。
+  const clock = app.clock;
+  if (clock === null) throw new Error("测试需要虚拟时钟");
+
+  // 自动采样生成非零速率；不断言瞬时的 50.0 / 500.0，避免后续采样覆盖最新值。
   state.received += 100;
   state.sent += 1000;
-  app.clock.runFor(2000);
-  await app.waitUntil(
-    () => app.texts().includes("50.0 /s") && app.texts().includes("500.0 /s"),
-    { timeout: 3000 },
-  );
-  expect(app.texts()).toContain("1,433");
+  clock.runFor(2000);
+  await app.waitUntil(() => {
+    return (
+      app.texts().includes("1,433") &&
+      app.texts().some((text) => /^最近 \d+ 次采样，峰值 [1-9]\d*(\.\d+)? \/s$/.test(text))
+    );
+  });
 
-  // 自动刷新关掉后，再走 2 秒不应再发请求。
+  // 自动刷新关掉后，再走 4 秒不应再发请求。
   await app.press("text:自动刷新：开");
   await app.waitFor("text:自动刷新：关");
+  await app.waitFor("text:刷新");
+
   const before = app.host.calls().filter((call) => call.name === "navop.resource.invoke").length;
   state.received += 999;
-  app.clock.runFor(4000);
+  clock.runFor(4000);
   const after = app.host.calls().filter((call) => call.name === "navop.resource.invoke").length;
   expect(after).toBe(before);
 
   // 手动刷新仍然可用。
   await app.press("text:刷新");
   await app.waitUntil(() => app.texts().includes("2,432"), { timeout: 3000 });
+
+  // 重新开启后，定时器会自动拉取最新数据。
+  await app.press("text:自动刷新：关");
+  await app.waitFor("text:自动刷新：开");
+  state.received += 100;
+  const autoBefore = app.host.calls().filter((call) => call.name === "navop.resource.invoke").length;
+  clock.runFor(2000);
+  await app.waitUntil(() => {
+    const calls = app.host.calls().filter((call) => call.name === "navop.resource.invoke").length;
+    return calls > autoBefore && app.texts().includes("2,532");
+  });
+  await app.press("text:自动刷新：开");
+  await app.waitFor("text:自动刷新：关");
 
   app.dispose();
 });

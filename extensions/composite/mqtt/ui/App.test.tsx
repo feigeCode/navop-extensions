@@ -1,7 +1,7 @@
 // 外壳行为测试：`params.route` 决定首屏，未知路由回落默认路由，
 // 没有连接时内容区只给空态、不渲染页面也不发起 invoke。
 import { expect, open, test } from "nsh/test";
-import { hostHandlers, TEST_PARAMS } from "./lib/test-host";
+import { hostHandlers, TEST_CONNECTION, TEST_PARAMS } from "./lib/test-host";
 
 // 共享 TEST_PARAMS 是 docker 的样例；这里换成 MQTT 自己的身份，顺带验证侧栏标题。
 const PARAMS = {
@@ -57,6 +57,30 @@ test("route 直接命中非默认页：只渲染该页", async () => {
   await app.waitFor("text:主题树");
   expect(app.texts()).toContain("主题");
   expect(app.texts().includes("MQTT 连接")).toBe(false);
+});
+
+test("侧栏展示协议、传输和自定义 WebSocket 路径", async () => {
+  const app = await open("./App.tsx", {
+    host: {
+      params: {
+        ...PARAMS,
+        connection: {
+          ...TEST_CONNECTION,
+          config: {
+            protocol_version: "5.0",
+            transport: "wss",
+            websocket_path: "/custom/mqtt",
+          },
+        },
+      },
+      handlers,
+    },
+    width: 1280,
+    height: 800,
+  });
+  await app.waitFor("text:MQTT 5.0 · WSS · /custom/mqtt");
+  expect(app.texts()).toContain("MQTT 5.0 · WSS · /custom/mqtt");
+  app.dispose();
 });
 
 test("没有连接：空态代替页面，且不发起 invoke", async () => {

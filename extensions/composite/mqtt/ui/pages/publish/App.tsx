@@ -11,6 +11,7 @@ import type { JSX } from "nsh";
 import { Input } from "nsh/base";
 import { invoke, SLOW_TIMEOUT_MS } from "../../lib/navop";
 import { errorMessage, humanBytes } from "../../lib/format";
+import { inputValue } from "../../lib/input";
 import { Badge, Button, Card, Notice, Row } from "../../lib/ui";
 import { c, r, t } from "../../lib/theme";
 
@@ -247,7 +248,9 @@ export default function Publish() {
         }}
       >
         <Scroll style={{ maxHeight: 164 }}>
-          <Text selectable style={{ ...t.mono, fontSize: 12, lineHeight: 17, color: c.text() }}>
+          <Text
+            style={{ ...t.mono, fontSize: 12, lineHeight: 17, color: c.text(), userSelect: "text" }}
+          >
             {info.pretty}
           </Text>
         </Scroll>
@@ -323,7 +326,7 @@ export default function Publish() {
               <Input
                 testID="topic-input"
                 value={topic()}
-                onChange={(text) => topic.set(text)}
+                onChange={(event) => topic.set(inputValue(event))}
                 placeholder="例如 devices/kitchen/light/set"
                 style={{
                   width: "100%",
@@ -355,7 +358,7 @@ export default function Publish() {
                   testID="payload-input"
                   multiline
                   value={payloadText()}
-                  onChange={(text) => payloadText.set(text)}
+                  onChange={(event) => payloadText.set(inputValue(event))}
                   placeholder={'{"temperature": 23.5, "unit": "C"}'}
                   style={{
                     width: "100%",
@@ -449,7 +452,7 @@ export default function Publish() {
                   }}
                 >
                   <Row gap={6}>
-                    <Text numberOfLines={1} style={{ ...t.mono, flex: 1, minWidth: 0 }}>
+                    <Text style={{ ...t.mono, flex: 1, minWidth: 0, numberOfLines: 1 }}>
                       {entry().topic}
                     </Text>
                     <Text style={t.meta}>{clockOf(entry().at)}</Text>
@@ -461,7 +464,7 @@ export default function Publish() {
                       {humanBytes(Buffer.byteLength(entry().text, "utf8"))}
                     </Text>
                   </Row>
-                  <Text numberOfLines={2} style={{ ...t.meta, marginTop: 4, color: c.muted() }}>
+                  <Text style={{ ...t.meta, marginTop: 4, color: c.muted(), numberOfLines: 2 }}>
                     {entry().text.length > 0
                       ? entry().text.replace(/\s+/g, " ").slice(0, 160)
                       : "（空 payload）"}

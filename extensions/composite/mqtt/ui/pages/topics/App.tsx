@@ -16,6 +16,7 @@ import { cleanup, signal, Text, View } from "nsh";
 import type { JSX, ViewStyle } from "nsh";
 import { invoke, SLOW_TIMEOUT_MS } from "../../lib/navop";
 import { arr, errorMessage, shortTime, str } from "../../lib/format";
+import { inputValue } from "../../lib/input";
 import {
   Badge,
   Button,
@@ -322,7 +323,7 @@ export default function Topics() {
       <Stack scroll padding={14} gap={12}>
         <Row gap={8} wrap style={{ justifyContent: "space-between" }}>
           <Row gap={8} style={{ minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ ...t.mono, fontSize: 14 }}>
+            <Text style={{ ...t.mono, fontSize: 14, numberOfLines: 1 }}>
               {name}
             </Text>
             <Badge text={auto ? "自动订阅" : "手动订阅"} tone={auto ? "warn" : "neutral"} />
@@ -376,7 +377,7 @@ export default function Topics() {
               <View style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {latest.map((message) => (
                   <View style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                    <Text numberOfLines={1} style={t.mono}>
+                    <Text style={{ ...t.mono, numberOfLines: 1 }}>
                       {message.topic}
                     </Text>
                     <Row gap={6} wrap>
@@ -388,10 +389,7 @@ export default function Topics() {
                         {message.at > 0 ? shortTime(new Date(message.at).toISOString()) : "-"}
                       </Text>
                     </Row>
-                    <Text
-                      numberOfLines={2}
-                      style={{ fontSize: 12, color: c.text(), paddingLeft: 2 }}
-                    >
+                    <Text style={{ fontSize: 12, color: c.text(), paddingLeft: 2, numberOfLines: 2 }}>
                       {message.preview}
                     </Text>
                   </View>
@@ -438,7 +436,7 @@ export default function Topics() {
           <Row gap={6}>
             <SearchField
               value={filterText()}
-              onChange={(text) => filterText.set(text)}
+              onChange={(event) => filterText.set(inputValue(event))}
               placeholder="按主题名过滤"
               width={220}
             />
@@ -483,7 +481,7 @@ export default function Topics() {
               <Row gap={8} wrap>
                 <SearchField
                   value={draftTopic()}
-                  onChange={(text) => draftTopic.set(text)}
+                  onChange={(event) => draftTopic.set(inputValue(event))}
                   placeholder="例如 sensors/+/temperature 或 devices/#"
                   width={300}
                 />

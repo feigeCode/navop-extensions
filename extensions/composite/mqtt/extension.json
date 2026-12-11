@@ -3,10 +3,10 @@
   "kind": "composite",
   "id": "com.navop.middleware.mqtt",
   "name": "MQTT",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "publisher": "Navop",
   "license": "Apache-2.0",
-  "description": "MQTT 3.1.1 客户端工作台（Rust 原生 provider）：连接概览与 Broker $SYS 指标、主题树与 retained 视图、订阅批量粘贴与收藏、实时/历史消息浏览（JSON 树与帧对比）、消息发布与压测台、自定义 CA/mTLS 与遗嘱配置。 Native Rust MQTT 3.1.1 client workbench: connection overview with broker $SYS metrics, topic tree with retained view, batch subscribe and favorites, live/history message browser with JSON tree and frame diff, publisher with load testing, custom CA/mTLS and last-will support.",
+  "description": "MQTT 3.1.1 / 5.0 客户端工作台（Rust 原生 provider）：支持 TCP、TLS、WebSocket 与 WSS，提供连接概览与 Broker $SYS 指标、主题树与 retained 视图、订阅批量粘贴与收藏、实时/历史消息浏览（JSON 树与帧对比）、消息发布与压测台、自定义 CA/mTLS 与遗嘱配置。 Native Rust MQTT 3.1.1 / 5.0 client workbench with TCP, TLS, WebSocket and WSS transports: connection overview with broker $SYS metrics, topic tree with retained view, batch subscribe and favorites, live/history message browser with JSON tree and frame diff, publisher with load testing, custom CA/mTLS and last-will support.",
   "categories": [
     "middleware",
     "messaging",
@@ -33,6 +33,12 @@
     "spawn:./bin/mqtt-provider",
     "net:tcp:*:1883",
     "net:tcp:*:8883",
+    "net:tcp:*:80",
+    "net:tcp:*:443",
+    "net:tcp:*:8083",
+    "net:tcp:*:8884",
+    "net:tcp:*:9001",
+    "net:tcp:*:8000-8099",
     "secrets:read:self.*"
   ],
   "runtime": {
@@ -67,6 +73,35 @@
               "label": "常规",
               "fields": [
                 {
+                  "id": "protocol_version",
+                  "label": "MQTT 协议版本",
+                  "fieldType": "Select",
+                  "defaultValue": "3.1.1",
+                  "options": [
+                    { "value": "3.1.1", "label": "MQTT 3.1.1" },
+                    { "value": "5.0", "label": "MQTT 5.0" }
+                  ]
+                },
+                {
+                  "id": "transport",
+                  "label": "传输方式",
+                  "fieldType": "Select",
+                  "defaultValue": "tcp",
+                  "options": [
+                    { "value": "tcp", "label": "TCP" },
+                    { "value": "tls", "label": "TLS" },
+                    { "value": "ws", "label": "WebSocket" },
+                    { "value": "wss", "label": "WebSocket Secure (WSS)" }
+                  ]
+                },
+                {
+                  "id": "websocket_path",
+                  "label": "WebSocket 路径",
+                  "fieldType": "Text",
+                  "defaultValue": "/mqtt",
+                  "placeholder": "/mqtt（仅 WS / WSS 使用）"
+                },
+                {
                   "id": "host",
                   "label": "主机",
                   "fieldType": "Text",
@@ -80,13 +115,7 @@
                   "fieldType": "Number",
                   "required": true,
                   "defaultValue": "1883",
-                  "placeholder": "1883（TLS 通常为 8883）"
-                },
-                {
-                  "id": "use_tls",
-                  "label": "启用 TLS",
-                  "fieldType": "Checkbox",
-                  "defaultValue": "false"
+                  "placeholder": "授权端口：80/443/1883/8883/8083/8884/9001/8000–8099"
                 },
                 {
                   "id": "username",
@@ -149,13 +178,13 @@
                 },
                 {
                   "id": "keep_alive_secs",
-                  "label": "心跳间隔(秒)",
+                  "label": "心跳间隔(秒；MQTT 5.0 最小 5)",
                   "fieldType": "Number",
                   "defaultValue": "60"
                 },
                 {
                   "id": "clean_session",
-                  "label": "Clean Session（断开后不保留会话）",
+                  "label": "Clean Session / Clean Start（断开后不保留会话）",
                   "fieldType": "Checkbox",
                   "defaultValue": "true"
                 },
