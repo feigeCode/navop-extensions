@@ -1499,11 +1499,15 @@ public final class GBase8sIpcServer {
         }
         if ("drop_database".equals(op)) {
             String database = requiredText(payload, "database_name");
-            String sql = "DROP DATABASE " + database;
+            // GBase 8s refuses to drop the database the session is connected to,
+            // so detach the implicit connection first. After CLOSE DATABASE the
+            // only statements allowed are CONNECT / CREATE DATABASE / DATABASE /
+            // DROP DATABASE / DISCONNECT, which covers the drop itself.
             List<String> statements = new ArrayList<String>();
-            statements.add(sql);
+            statements.add("CLOSE DATABASE");
+            statements.add("DROP DATABASE " + database);
             Map<String, Object> result = new LinkedHashMap<String, Object>();
-            result.put("sql", sql);
+            result.put("sql", String.join(";\n", statements));
             result.put("statements", statements);
             return ok(id, result);
         }

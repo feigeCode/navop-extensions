@@ -387,8 +387,13 @@ public class GBase8sIpcServerTest {
             "{\"op\":\"drop_database\",\"payload\":{\"database_name\":\"demo_parent\"}}"
         ));
         assertEquals(
-            "DROP DATABASE demo_parent",
+            "CLOSE DATABASE;\nDROP DATABASE demo_parent",
             drop.get("result").get("sql").asText()
+        );
+        assertEquals("CLOSE DATABASE", drop.get("result").get("statements").get(0).asText());
+        assertEquals(
+            "DROP DATABASE demo_parent",
+            drop.get("result").get("statements").get(1).asText()
         );
     }
 

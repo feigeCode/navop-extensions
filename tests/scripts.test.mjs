@@ -321,6 +321,21 @@ test("GBase8s Java IPC driver manifest exposes the full method surface", () => {
   assert.equal(driverJson.dialect.identifier_quote_right, "");
   assert.equal(driverJson.dialect.bool_true, "'t'");
   assert.equal(driverJson.dialect.bool_false, "'f'");
+  const deleteAction = driverJson.ui.form.actions.actions.find(
+    (action) => action.id === "DeleteDatabase",
+  );
+  assert.ok(deleteAction, "gbase8s should expose the database node delete action");
+  assert.deepEqual(deleteAction.targets, [{ node_type: "Database" }]);
+  assert.equal(deleteAction.placement, "Both");
+  assert.equal(deleteAction.label_i18n_key, "database.gbase8s.database.delete");
+  for (const locale of ["en", "zh-CN", "zh-HK"]) {
+    assert.ok(
+      fs
+        .readFileSync(path.join(repoRoot, `extensions/ipc/gbase8s/locales/${locale}.yml`), "utf8")
+        .includes("database.gbase8s.database.delete"),
+      `gbase8s ${locale} locale should contain the delete database label`,
+    );
+  }
   assert.ok(
     fs.existsSync(
       path.join(

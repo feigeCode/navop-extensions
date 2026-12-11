@@ -15,6 +15,7 @@ description: GBase 8s Java IPC 驱动
 "database.gbase8s.database.new": "新建数据库"
 "database.gbase8s.database.name": "数据库名称"
 "database.gbase8s.database.name.placeholder": "输入数据库名称"
+"database.gbase8s.database.delete": "删除数据库"
 "database.gbase8s.field.gbasedbtserver": "GBASEDBTSERVER 服务名"
 "database.gbase8s.field.gbasedbtserver.placeholder": "gbaseserver"
 "database.gbase8s.field.protocol": "协议"
