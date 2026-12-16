@@ -3,11 +3,13 @@ import { c, t } from "@navop/extension-kit/theme";
 import TextCodec from "./pages/text-codec/App";
 import PasswordCrypto from "./pages/password-crypto/App";
 import SmCrypto from "./pages/sm-crypto/App";
+import JwtParser from "./pages/jwt/App";
 
 const PAGES = [
   { id: "text-codec", title: "编码 / 摘要", subtitle: "Base64 · Hex · URL · SHA · HMAC", render: TextCodec },
   { id: "password-crypto", title: "AES 加密", subtitle: "AES-256-GCM · PBKDF2", render: PasswordCrypto },
   { id: "sm-crypto", title: "国密 SM", subtitle: "SM2 · SM3 · SM4", render: SmCrypto },
+  { id: "jwt", title: "JWT 解析", subtitle: "Header · Payload · 时间声明", render: JwtParser },
 ] as const;
 type PageId = typeof PAGES[number]["id"];
 const route = host.params.route as string | undefined;
@@ -24,7 +26,7 @@ function App() {
     <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: c.line(), gap: 9 }}>
       <View style={{ gap: 2 }}>
         <Text style={{ ...t.h1, fontSize: 16 }}>加解密</Text>
-        <Text style={t.meta}>编码摘要 · AES · 国密 SM · 全部本机计算 · ⌘1 … ⌘3 切换</Text>
+        <Text style={t.meta}>编码摘要 · AES · 国密 SM · JWT · 全部本机计算 · ⌘1 … ⌘4 切换</Text>
       </View>
       <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
         {PAGES.map((page, number) => <View

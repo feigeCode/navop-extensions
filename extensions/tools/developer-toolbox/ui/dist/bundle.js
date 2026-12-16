@@ -5,11 +5,11 @@ import { createHash, createHmac, randomBytes, randomUUID } from "crypto";
 import { Buffer } from "buffer";
 
 //#region \0nsh-app
-rt.target?.("0.8.0");
-rt.setup(null, null, null, null, "{\"id\":\"com.navop.tools.developer-toolbox\",\"name\":\"加解密\",\"version\":\"0.6.0\",\"build\":1,\"development\":true}");
+rt.target?.("0.8.1");
+rt.setup(null, null, null, null, "{\"id\":\"com.navop.tools.developer-toolbox\",\"name\":\"加解密\",\"version\":\"0.7.0\",\"build\":1,\"development\":true}");
 
 //#endregion
-//#region ../../../../packages/extension-kit/src/theme.ts
+//#region ../../../../../../navop-extensions/packages/extension-kit/src/theme.ts
 /** 语义色角色。取值是函数：token 是响应式的，每次重渲染取最新值。 */
 const c = {
 	/** 页面底色 */
@@ -125,7 +125,7 @@ const t = {
 };
 
 //#endregion
-//#region ../../../../packages/extension-kit/src/ui.tsx
+//#region ../../../../../../navop-extensions/packages/extension-kit/src/ui.tsx
 /** 取值：accessor 就调用，普通值原样返回。只在 JSX 表达式里调用。 */
 const pick = (value) => typeof value === "function" ? value() : value;
 const toneColor = (tone) => {
@@ -385,7 +385,7 @@ function Notice(props) {
 //#endregion
 //#region pages/text-codec/App.tsx
 const encoder$2 = new TextEncoder();
-const decoder$2 = new TextDecoder("utf-8", { fatal: true });
+const decoder$3 = new TextDecoder("utf-8", { fatal: true });
 function Field$2(props) {
 	return (() => {
 		const __nsh_hv0 = element("view");
@@ -415,7 +415,7 @@ function Field$2(props) {
 		return __nsh_hv0;
 	})();
 }
-function Editor$2(props) {
+function Editor$3(props) {
 	return (() => {
 		const __nsh_hv2 = element("view");
 		bindProp(__nsh_hv2, "style", () => ({
@@ -460,18 +460,18 @@ function decode(source, codec) {
 	const compact = source.replace(/\s+/g, "");
 	if (codec === "hex") {
 		if (!/^(?:[0-9a-fA-F]{2})*$/.test(compact)) throw new Error("Hex 必须是偶数长度的十六进制字符。");
-		return decoder$2.decode(Buffer.from(compact, "hex"));
+		return decoder$3.decode(Buffer.from(compact, "hex"));
 	}
 	const url = codec === "base64url";
 	if (!(url ? /^[A-Za-z0-9_-]+={0,2}$/ : /^[A-Za-z0-9+/]+={0,2}$/).test(compact)) throw new Error("输入包含此编码不允许的字符或补位。");
 	const normalized = (url ? compact.replace(/-/g, "+").replace(/_/g, "/") : compact).replace(/=+$/, "");
 	if (normalized.length % 4 === 1) throw new Error("Base64 长度无效。");
 	const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
-	const text = decoder$2.decode(Buffer.from(padded, "base64"));
+	const text = decoder$3.decode(Buffer.from(padded, "base64"));
 	if (encode(text, codec) !== (url ? compact.replace(/=+$/, "") : padded)) throw new Error("编码包含非规范内容。");
 	return text;
 }
-function App$3() {
+function App$4() {
 	const mode = signal("codec");
 	const codec = signal("base64");
 	const direction = signal("encode");
@@ -684,7 +684,7 @@ function App$3() {
 							insert(__nsh_hv11, () => `${input().length} 字符`);
 							return __nsh_hv11;
 						})()];
-					} }), component(Editor$2, {
+					} }), component(Editor$3, {
 						label: "编码输入",
 						get value() {
 							return input();
@@ -725,7 +725,7 @@ function App$3() {
 							flex: 1,
 							minHeight: 220
 						});
-						insert(__nsh_hv16, component(Editor$2, {
+						insert(__nsh_hv16, component(Editor$3, {
 							label: "编码结果",
 							get value() {
 								return output();
@@ -840,7 +840,7 @@ function App$3() {
 //#endregion
 //#region pages/password-crypto/crypto.ts
 const encoder$1 = new TextEncoder();
-const decoder$1 = new TextDecoder("utf-8", { fatal: true });
+const decoder$2 = new TextDecoder("utf-8", { fatal: true });
 const PREFIX = "NAVOP1.";
 const ITERATIONS = 31e4;
 const subtle = crypto.subtle;
@@ -913,7 +913,7 @@ async function decryptText$1(ciphertext, password) {
 			name: "AES-GCM",
 			iv: Buffer.from(envelope.iv, "base64")
 		}, key, Buffer.from(envelope.data, "base64"));
-		return decoder$1.decode(decrypted);
+		return decoder$2.decode(decrypted);
 	} catch {
 		throw new Error("解密失败：口令错误，或密文已被篡改。");
 	}
@@ -952,7 +952,7 @@ function PasswordField(props) {
 		return __nsh_hv0;
 	})();
 }
-function Editor$1(props) {
+function Editor$2(props) {
 	return (() => {
 		const __nsh_hv2 = element("view");
 		bindProp(__nsh_hv2, "style", () => ({
@@ -987,7 +987,7 @@ function Editor$1(props) {
 		return __nsh_hv2;
 	})();
 }
-function App$2() {
+function App$3() {
 	const mode = signal("encrypt");
 	const password = signal("");
 	const masked = signal(true);
@@ -1163,7 +1163,7 @@ function App$2() {
 							insert(__nsh_hv18, () => `${input().length} 字符`);
 							return __nsh_hv18;
 						})()];
-					} }), component(Editor$1, {
+					} }), component(Editor$2, {
 						get label() {
 							return mode() === "encrypt" ? "待加密明文" : "待解密密文";
 						},
@@ -1191,7 +1191,7 @@ function App$2() {
 					const __nsh_hv21 = element("view");
 					prop(__nsh_hv21, "selectable", true);
 					prop(__nsh_hv21, "style", { flex: 1 });
-					insert(__nsh_hv21, component(Editor$1, {
+					insert(__nsh_hv21, component(Editor$2, {
 						label: "加密输出",
 						get value() {
 							return output();
@@ -1308,11 +1308,11 @@ function App$2() {
 }
 
 //#endregion
-//#region ../../../../node_modules/@noble/hashes/esm/crypto.js
+//#region ../../../../../../navop-extensions/node_modules/@noble/hashes/esm/crypto.js
 const crypto$1 = typeof globalThis === "object" && "crypto" in globalThis ? globalThis.crypto : void 0;
 
 //#endregion
-//#region ../../../../node_modules/@noble/hashes/esm/utils.js
+//#region ../../../../../../navop-extensions/node_modules/@noble/hashes/esm/utils.js
 /**
 * Utilities for hex, bytes, CSPRNG.
 * @module
@@ -1438,7 +1438,7 @@ function randomBytes$2(bytesLength = 32) {
 }
 
 //#endregion
-//#region ../../../../node_modules/@noble/curves/esm/utils.js
+//#region ../../../../../../navop-extensions/node_modules/@noble/curves/esm/utils.js
 /**
 * Hex, bytes and number utilities.
 * @module
@@ -1621,7 +1621,7 @@ function memoized(fn) {
 }
 
 //#endregion
-//#region ../../../../node_modules/@noble/curves/esm/abstract/utils.js
+//#region ../../../../../../navop-extensions/node_modules/@noble/curves/esm/abstract/utils.js
 /**
 * Deprecated module: moved from curves/abstract/utils.js to curves/utils.js
 * @module
@@ -1638,7 +1638,7 @@ const hexToNumber = hexToNumber$1;
 const numberToBytesBE = numberToBytesBE$1;
 
 //#endregion
-//#region ../../../../node_modules/@noble/hashes/esm/hmac.js
+//#region ../../../../../../navop-extensions/node_modules/@noble/hashes/esm/hmac.js
 /**
 * HMAC: RFC2104 message authentication code.
 * @module
@@ -1718,7 +1718,7 @@ const hmac$1 = (hash, key, message) => new HMAC$1(hash, key).update(message).dig
 hmac$1.create = (hash, key) => new HMAC$1(hash, key);
 
 //#endregion
-//#region ../../../../node_modules/@noble/curves/esm/abstract/modular.js
+//#region ../../../../../../navop-extensions/node_modules/@noble/curves/esm/abstract/modular.js
 /**
 * Utils for modular division and fields.
 * Field over 11 is a finite (Galois) field is integer number operations `mod 11`.
@@ -2100,7 +2100,7 @@ function mapHashToField(key, fieldOrder, isLE = false) {
 }
 
 //#endregion
-//#region ../../../../node_modules/@noble/curves/esm/abstract/curve.js
+//#region ../../../../../../navop-extensions/node_modules/@noble/curves/esm/abstract/curve.js
 /**
 * Methods for elliptic curve multiplication by scalars.
 * Contains wNAF, pippenger.
@@ -2415,7 +2415,7 @@ function _createCurveFields(type, CURVE, curveOpts = {}, FpFnLE) {
 }
 
 //#endregion
-//#region ../../../../node_modules/@noble/curves/esm/abstract/weierstrass.js
+//#region ../../../../../../navop-extensions/node_modules/@noble/curves/esm/abstract/weierstrass.js
 /**
 * Short Weierstrass curve methods. The formula is: y² = x³ + ax + b.
 *
@@ -3488,7 +3488,7 @@ function weierstrass(c) {
 }
 
 //#endregion
-//#region ../../../../node_modules/@noble/ciphers/esm/utils.js
+//#region ../../../../../../navop-extensions/node_modules/@noble/ciphers/esm/utils.js
 /**
 * Utilities for hex, bytes, CSPRNG.
 * @module
@@ -3598,7 +3598,7 @@ function copyBytes(bytes) {
 }
 
 //#endregion
-//#region ../../../../node_modules/@noble/ciphers/esm/_polyval.js
+//#region ../../../../../../navop-extensions/node_modules/@noble/ciphers/esm/_polyval.js
 /**
 * GHash from AES-GCM and its little-endian "mirror image" Polyval from AES-SIV.
 *
@@ -3813,7 +3813,7 @@ const ghash = wrapConstructorWithKey((key, expectedLength) => new GHASH(key, exp
 const polyval = wrapConstructorWithKey((key, expectedLength) => new Polyval(key, expectedLength));
 
 //#endregion
-//#region ../../../../node_modules/sm-crypto-v2/dist/index.mjs
+//#region ../../../../../../navop-extensions/node_modules/sm-crypto-v2/dist/index.mjs
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, {
 	enumerable: true,
@@ -5255,7 +5255,7 @@ const BLOCK = 16;
 const HEX = /^[0-9a-fA-F]*$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8");
+const decoder$1 = new TextDecoder("utf-8");
 function compactHex(value) {
 	return value.replace(/\s+/g, "");
 }
@@ -5356,7 +5356,7 @@ function decryptText(ciphertext, privateKey) {
 		valid = true;
 		try {
 			const plain = sm2_exports.doDecrypt(candidate, key, 1, { output: "array" });
-			if (plain.length > 0 || candidate.length === 192) return decoder.decode(plain);
+			if (plain.length > 0 || candidate.length === 192) return decoder$1.decode(plain);
 		} catch {}
 	}
 	if (!valid) throw new Error("密文格式无效：需要 C1‖C3‖C2 十六进制，C1 可带 04 前缀。");
@@ -5497,7 +5497,7 @@ function sm4Decrypt(cipherInput, keyInput, options) {
 		if (cipher.length % BLOCK !== 0) throw new Error("SM4 密文长度必须是 16 字节的整数倍。");
 		plain = unpadPlain(cryptBlock(cipher, key, options.mode, iv, false), options.padding);
 	} else plain = cryptStream(cipher, key, options.mode, iv, false);
-	return decoder.decode(plain);
+	return decoder$1.decode(plain);
 }
 
 //#endregion
@@ -5621,7 +5621,7 @@ function Field(props) {
 		return __nsh_hv0;
 	})();
 }
-function Editor(props) {
+function Editor$1(props) {
 	return (() => {
 		const __nsh_hv2 = element("view");
 		bindProp(__nsh_hv2, "style", () => ({
@@ -5691,7 +5691,7 @@ function Footer(props) {
 		return __nsh_hv4;
 	})();
 }
-function App$1() {
+function App$2() {
 	const tab = signal("sm3");
 	const error = signal(null);
 	const notice = signal(null);
@@ -5877,7 +5877,7 @@ function App$1() {
 								insert(__nsh_hv11, () => `${sm3Input().length} 字符`);
 								return __nsh_hv11;
 							})()];
-						} }), component(Editor, {
+						} }), component(Editor$1, {
 							label: "SM3 输入",
 							get value() {
 								return sm3Input();
@@ -5919,7 +5919,7 @@ function App$1() {
 								flex: 1,
 								minHeight: 220
 							});
-							insert(__nsh_hv17, component(Editor, {
+							insert(__nsh_hv17, component(Editor$1, {
 								label: "SM3 摘要",
 								get value() {
 									return sm3Output();
@@ -6174,7 +6174,7 @@ function App$1() {
 								insert(__nsh_hv29, () => `${sm4Input().length} 字符`);
 								return __nsh_hv29;
 							})()];
-						} }), component(Editor, {
+						} }), component(Editor$1, {
 							label: title,
 							get value() {
 								return sm4Input();
@@ -6216,7 +6216,7 @@ function App$1() {
 								flex: 1,
 								minHeight: 220
 							});
-							insert(__nsh_hv33, component(Editor, {
+							insert(__nsh_hv33, component(Editor$1, {
 								label: "SM4 输出",
 								get value() {
 									return sm4Output();
@@ -6373,7 +6373,7 @@ function App$1() {
 									return __nsh_hv43;
 								})()];
 							} }),
-							component(Editor, {
+							component(Editor$1, {
 								label: "SM2 消息",
 								get value() {
 									return sm2Message();
@@ -6447,7 +6447,7 @@ function App$1() {
 									return __nsh_hv49;
 								})()];
 							} }),
-							component(Editor, {
+							component(Editor$1, {
 								label: "SM2 明文",
 								get value() {
 									return sm2Plain();
@@ -6459,7 +6459,7 @@ function App$1() {
 								placeholder: "输入待加密明文",
 								height: 88
 							}),
-							component(Editor, {
+							component(Editor$1, {
 								label: "SM2 密文",
 								get value() {
 									return sm2Cipher();
@@ -6577,24 +6577,661 @@ function App$1() {
 }
 
 //#endregion
+//#region pages/jwt/jwt.ts
+const decoder = new TextDecoder("utf-8", { fatal: true });
+const BASE64URL = /^[A-Za-z0-9_-]+={0,2}$/;
+const MAX_DATE_MS = 864e13;
+const CLAIM_LABELS = {
+	exp: "过期时间",
+	nbf: "生效时间",
+	iat: "签发时间"
+};
+function pad2(value) {
+	return String(value).padStart(2, "0");
+}
+/** 按本地时区格式化时间，附带 UTC 偏移，例如 `2026-12-16 13:54:00 UTC+08:00`。 */
+function formatLocalTime(ms) {
+	const date = new Date(ms);
+	const offset = -date.getTimezoneOffset();
+	const sign = offset >= 0 ? "+" : "-";
+	const abs = Math.abs(offset);
+	return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())} UTC${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+}
+/** 把毫秒差格式化成可读时长。 */
+function formatDuration(ms) {
+	const seconds = Math.max(0, Math.round(ms / 1e3));
+	if (seconds < 1) return "不到 1 秒";
+	if (seconds < 60) return `${seconds} 秒`;
+	const minutes = Math.floor(seconds / 60);
+	const restSeconds = seconds % 60;
+	if (minutes < 60) return restSeconds ? `${minutes} 分 ${restSeconds} 秒` : `${minutes} 分钟`;
+	const hours = Math.floor(minutes / 60);
+	const restMinutes = minutes % 60;
+	if (hours < 24) return restMinutes ? `${hours} 小时 ${restMinutes} 分` : `${hours} 小时`;
+	const days = Math.floor(hours / 24);
+	const restHours = hours % 24;
+	return restHours ? `${days} 天 ${restHours} 小时` : `${days} 天`;
+}
+/** 解码一段 Base64URL（容忍缺失或多余的 `=` 补位），返回字节。 */
+function base64UrlDecode(segment) {
+	const compact = segment.trim();
+	if (!compact) throw new Error("JWT 段为空。");
+	if (!BASE64URL.test(compact)) throw new Error("JWT 段包含 Base64URL 不允许的字符。");
+	const normalized = compact.replace(/=+$/, "").replace(/-/g, "+").replace(/_/g, "/");
+	if (normalized.length % 4 === 1) throw new Error("Base64URL 长度无效。");
+	const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+	return new Uint8Array(Buffer.from(padded, "base64"));
+}
+function decodeSegmentText(segment, label) {
+	const bytes = base64UrlDecode(segment);
+	try {
+		return decoder.decode(bytes);
+	} catch {
+		throw new Error(`${label} 不是有效的 UTF-8 文本。`);
+	}
+}
+function stripTokenInput(input) {
+	let text = input.trim();
+	if (!text) throw new Error("请输入 JWT。");
+	for (let pass = 0; pass < 2; pass += 1) {
+		text = text.replace(/^Bearer\s+/i, "").trim();
+		if (text.length >= 2) {
+			const first = text[0];
+			const last = text[text.length - 1];
+			if (first === "\"" && last === "\"" || first === "'" && last === "'") text = text.slice(1, -1).trim();
+		}
+	}
+	return text.replace(/\s+/g, "");
+}
+function isRecord(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function parseJson(text) {
+	try {
+		return {
+			value: JSON.parse(text),
+			isJson: true
+		};
+	} catch {
+		return {
+			value: null,
+			isJson: false
+		};
+	}
+}
+function prettyText(raw, parsed) {
+	if (!parsed.isJson) return raw;
+	return JSON.stringify(parsed.value, null, 2);
+}
+function claimStatus(name, ms, now) {
+	if (name === "exp") {
+		if (now >= ms) return {
+			status: `已过期 ${formatDuration(now - ms)}`,
+			tone: "danger"
+		};
+		return {
+			status: `有效期剩余 ${formatDuration(ms - now)}`,
+			tone: "ok"
+		};
+	}
+	if (name === "nbf") {
+		if (now < ms) return {
+			status: `尚未生效，${formatDuration(ms - now)} 后生效`,
+			tone: "warn"
+		};
+		return {
+			status: "已生效",
+			tone: "ok"
+		};
+	}
+	if (now >= ms) return {
+		status: `已签发 ${formatDuration(now - ms)}`,
+		tone: "neutral"
+	};
+	return {
+		status: `签发时间晚于当前时间 ${formatDuration(ms - now)}`,
+		tone: "warn"
+	};
+}
+/**
+* 解析 JWT（JWS 紧凑序列化）：只解码 Header / Payload 并换算标准时间声明，
+* 不验证签名。`now` 可注入，便于测试。
+*/
+function parseJwt(input, now = Date.now()) {
+	const token = stripTokenInput(input);
+	const parts = token.split(".");
+	if (parts.length === 5) throw new Error("这是 5 段的 JWE 密文，当前只支持 JWT（JWS）三段式解析。");
+	if (parts.length !== 3) throw new Error(`JWT 应为 header.payload.signature 三段，当前为 ${parts.length} 段。`);
+	const headerSegment = parts[0] ?? "";
+	const payloadSegment = parts[1] ?? "";
+	const signatureSegment = parts[2] ?? "";
+	if (!headerSegment || !payloadSegment) throw new Error("JWT 的 Header 与 Payload 段不能为空。");
+	const rawHeader = decodeSegmentText(headerSegment, "Header");
+	const rawPayload = decodeSegmentText(payloadSegment, "Payload");
+	const header = parseJson(rawHeader);
+	const payload = parseJson(rawPayload);
+	const headerRecord = isRecord(header.value) ? header.value : null;
+	const payloadRecord = isRecord(payload.value) ? payload.value : null;
+	const alg = headerRecord && typeof headerRecord.alg === "string" ? headerRecord.alg : null;
+	const typ = headerRecord && typeof headerRecord.typ === "string" ? headerRecord.typ : null;
+	const warnings = [];
+	if (!header.isJson) warnings.push("Header 不是合法 JSON。");
+	if (!payload.isJson) warnings.push("Payload 不是合法 JSON，已按 UTF-8 文本显示。");
+	if (signatureSegment === "") warnings.push("未包含签名段（可能是无签名 JWT）。");
+	else if (!BASE64URL.test(signatureSegment)) warnings.push("签名段包含非 Base64URL 字符。");
+	if (alg === "none") warnings.push("Header 声明 alg=none，表示未签名。");
+	const claims = [];
+	let millisecondClaim = false;
+	for (const name of [
+		"exp",
+		"nbf",
+		"iat"
+	]) {
+		const raw = payloadRecord?.[name];
+		if (raw === void 0) continue;
+		if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) {
+			warnings.push(`${name} 不是有效的时间戳（应为非负数字）。`);
+			continue;
+		}
+		const isMilliseconds = raw > 0xe8d4a51000;
+		const ms = isMilliseconds ? raw : raw * 1e3;
+		if (ms > MAX_DATE_MS || !Number.isFinite(ms)) {
+			warnings.push(`${name} 超出可表示的时间范围。`);
+			continue;
+		}
+		if (isMilliseconds) millisecondClaim = true;
+		const state = claimStatus(name, ms, now);
+		claims.push({
+			name,
+			label: CLAIM_LABELS[name],
+			raw,
+			local: formatLocalTime(ms),
+			status: state.status,
+			tone: state.tone
+		});
+	}
+	if (millisecondClaim) warnings.push("检测到毫秒级时间戳，已自动按毫秒换算。");
+	const expired = claims.find((claim) => claim.name === "exp" && claim.tone === "danger");
+	const notYetValid = claims.find((claim) => claim.name === "nbf" && claim.tone === "warn");
+	const hasExp = claims.some((claim) => claim.name === "exp");
+	const state = expired ? {
+		text: "Token 已过期",
+		tone: "danger"
+	} : notYetValid ? {
+		text: "Token 尚未生效",
+		tone: "warn"
+	} : hasExp ? {
+		text: "Token 在有效期内",
+		tone: "ok"
+	} : {
+		text: "未包含 exp / nbf，无法判断有效期",
+		tone: "neutral"
+	};
+	return {
+		token,
+		headerSegment,
+		payloadSegment,
+		signatureSegment,
+		rawHeader,
+		rawPayload,
+		headerText: prettyText(rawHeader, header),
+		payloadText: prettyText(rawPayload, payload),
+		headerIsJson: header.isJson,
+		payloadIsJson: payload.isJson,
+		alg,
+		typ,
+		claims,
+		state,
+		warnings
+	};
+}
+
+//#endregion
+//#region pages/jwt/App.tsx
+const SAMPLE_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IuW8oOS4iSIsImFkbWluIjp0cnVlLCJpYXQiOjE3MzU2ODk2MDAsImV4cCI6MTczNTY5MzIwMH0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+function Editor(props) {
+	return (() => {
+		const __nsh_hv0 = element("view");
+		bindProp(__nsh_hv0, "style", () => ({
+			...props.height === void 0 ? {
+				flex: 1,
+				minHeight: 220
+			} : { height: props.height },
+			borderWidth: 1,
+			borderColor: c.field(),
+			borderRadius: r.control,
+			backgroundColor: c.bg(),
+			padding: 12
+		}));
+		const __nsh_hv1 = element("input");
+		bindProp(__nsh_hv1, "accessibilityLabel", () => props.label);
+		bindProp(__nsh_hv1, "testID", () => props.label);
+		bindProp(__nsh_hv1, "value", () => props.value);
+		bindProp(__nsh_hv1, "placeholder", () => props.placeholder);
+		prop(__nsh_hv1, "multiline", true);
+		bindProp(__nsh_hv1, "readonly", () => props.readonly === true);
+		prop(__nsh_hv1, "onChange", (event) => props.onChange(typeof event === "string" ? event : event.value));
+		prop(__nsh_hv1, "style", {
+			flex: 1,
+			fontSize: 12.5,
+			lineHeight: 20,
+			fontVariant: ["tabular-nums"],
+			paddingHorizontal: 0,
+			borderWidth: 0,
+			backgroundColor: "transparent"
+		});
+		append(__nsh_hv0, __nsh_hv1);
+		return __nsh_hv0;
+	})();
+}
+function ResultView(props) {
+	const result = props.result;
+	return (() => {
+		const __nsh_hv2 = element("view");
+		prop(__nsh_hv2, "style", { gap: 12 });
+		const __nsh_hv6 = element("view");
+		prop(__nsh_hv6, "style", { gap: 6 });
+		const __nsh_hv9 = element("view");
+		prop(__nsh_hv9, "selectable", true);
+		insert(__nsh_hv9, component(Editor, {
+			label: "JWT Header",
+			height: 110,
+			get value() {
+				return result.headerText;
+			},
+			onChange: () => {},
+			placeholder: "",
+			readonly: true
+		}));
+		append(__nsh_hv6, __nsh_hv9);
+		insert(__nsh_hv6, component(Row, {
+			style: { justifyContent: "space-between" },
+			get children() {
+				return [(() => {
+					const __nsh_hv7 = element("text");
+					bindProp(__nsh_hv7, "style", () => t.h2);
+					const __nsh_hv8 = text("Header");
+					append(__nsh_hv7, __nsh_hv8);
+					return __nsh_hv7;
+				})(), component(Button, {
+					label: "复制 Header",
+					small: true,
+					onPress: () => props.onCopy("Header", result.headerText)
+				})];
+			}
+		}), __nsh_hv9);
+		const __nsh_hv10 = element("view");
+		prop(__nsh_hv10, "style", { gap: 6 });
+		const __nsh_hv13 = element("view");
+		prop(__nsh_hv13, "selectable", true);
+		insert(__nsh_hv13, component(Editor, {
+			label: "JWT Payload",
+			height: 230,
+			get value() {
+				return result.payloadText;
+			},
+			onChange: () => {},
+			placeholder: "",
+			readonly: true
+		}));
+		append(__nsh_hv10, __nsh_hv13);
+		insert(__nsh_hv10, component(Row, {
+			style: { justifyContent: "space-between" },
+			get children() {
+				return [(() => {
+					const __nsh_hv11 = element("text");
+					bindProp(__nsh_hv11, "style", () => t.h2);
+					const __nsh_hv12 = text("Payload");
+					append(__nsh_hv11, __nsh_hv12);
+					return __nsh_hv11;
+				})(), component(Button, {
+					label: "复制 Payload",
+					small: true,
+					onPress: () => props.onCopy("Payload", result.payloadText)
+				})];
+			}
+		}), __nsh_hv13);
+		const __nsh_hv14 = element("view");
+		prop(__nsh_hv14, "style", { gap: 6 });
+		const __nsh_hv15 = element("text");
+		bindProp(__nsh_hv15, "style", () => t.h2);
+		const __nsh_hv16 = text("时间声明");
+		append(__nsh_hv15, __nsh_hv16);
+		append(__nsh_hv14, __nsh_hv15);
+		insert(__nsh_hv14, () => result.claims.length === 0 ? (() => {
+			const __nsh_hv17 = element("text");
+			bindProp(__nsh_hv17, "style", () => t.meta);
+			const __nsh_hv18 = text("Payload 里没有 exp / nbf / iat。");
+			append(__nsh_hv17, __nsh_hv18);
+			return __nsh_hv17;
+		})() : result.claims.map((claim) => component(Row, {
+			wrap: true,
+			gap: 8,
+			get children() {
+				return [
+					component(Badge, {
+						get text() {
+							return claim.name;
+						},
+						get tone() {
+							return claim.tone;
+						}
+					}),
+					(() => {
+						const __nsh_hv19 = element("text");
+						bindProp(__nsh_hv19, "style", () => t.label);
+						insert(__nsh_hv19, () => claim.local);
+						return __nsh_hv19;
+					})(),
+					component(Notice, {
+						get message() {
+							return `${claim.label}：${claim.status}`;
+						},
+						get tone() {
+							return claim.tone;
+						}
+					})
+				];
+			}
+		})));
+		const __nsh_hv20 = element("view");
+		prop(__nsh_hv20, "style", { gap: 6 });
+		const __nsh_hv21 = element("text");
+		bindProp(__nsh_hv21, "style", () => t.h2);
+		const __nsh_hv22 = text("签名");
+		append(__nsh_hv21, __nsh_hv22);
+		const __nsh_hv23 = element("view");
+		prop(__nsh_hv23, "selectable", true);
+		const __nsh_hv24 = element("text");
+		bindProp(__nsh_hv24, "style", () => t.monoDim);
+		insert(__nsh_hv24, () => result.signatureSegment || "（空）");
+		append(__nsh_hv23, __nsh_hv24);
+		append(__nsh_hv20, __nsh_hv21);
+		append(__nsh_hv20, __nsh_hv23);
+		insert(__nsh_hv20, component(Notice, { message: "仅解码显示，未验证签名，也未检查 alg 是否可信。" }));
+		append(__nsh_hv2, __nsh_hv6);
+		append(__nsh_hv2, __nsh_hv10);
+		append(__nsh_hv2, __nsh_hv14);
+		append(__nsh_hv2, __nsh_hv20);
+		insert(__nsh_hv2, [component(Row, {
+			wrap: true,
+			gap: 6,
+			get children() {
+				return [
+					component(Badge, {
+						get text() {
+							return result.state.text;
+						},
+						get tone() {
+							return result.state.tone;
+						},
+						dot: true
+					}),
+					() => result.alg ? (() => {
+						const __nsh_hv3 = element("text");
+						bindProp(__nsh_hv3, "style", () => t.meta);
+						insert(__nsh_hv3, () => `alg: ${result.alg}`);
+						return __nsh_hv3;
+					})() : null,
+					() => result.typ ? (() => {
+						const __nsh_hv4 = element("text");
+						bindProp(__nsh_hv4, "style", () => t.meta);
+						insert(__nsh_hv4, () => `typ: ${result.typ}`);
+						return __nsh_hv4;
+					})() : null,
+					(() => {
+						const __nsh_hv5 = element("text");
+						bindProp(__nsh_hv5, "style", () => t.meta);
+						insert(__nsh_hv5, () => `${result.claims.length} 个时间声明`);
+						return __nsh_hv5;
+					})()
+				];
+			}
+		}), () => result.warnings.map((warning) => component(Notice, {
+			message: warning,
+			tone: "warn"
+		}))], __nsh_hv6);
+		return __nsh_hv2;
+	})();
+}
+function App$1() {
+	const input = signal("");
+	const result = signal(null);
+	const error = signal(null);
+	const notice = signal(null);
+	function runParse() {
+		try {
+			const decoded = parseJwt(input());
+			result.set(decoded);
+			error.set(null);
+			notice.set("解析完成；不验证签名。");
+		} catch (failure) {
+			result.set(null);
+			notice.set(null);
+			error.set(failure instanceof Error ? failure.message : String(failure));
+		}
+	}
+	async function copyText(label, value) {
+		if (!value) return;
+		await Clipboard.writeText(value);
+		error.set(null);
+		notice.set(`已复制 ${label}。`);
+	}
+	return (() => {
+		const __nsh_hv25 = element("view");
+		bindProp(__nsh_hv25, "style", () => ({
+			flex: 1,
+			minHeight: 0,
+			backgroundColor: c.bg()
+		}));
+		const __nsh_hv26 = element("view");
+		prop(__nsh_hv26, "style", {
+			flex: 1,
+			minHeight: 0,
+			padding: 16
+		});
+		insert(__nsh_hv26, component(Row, {
+			wrap: true,
+			gap: 14,
+			align: "stretch",
+			style: { flex: 1 },
+			get children() {
+				return [(() => {
+					const __nsh_hv27 = element("view");
+					prop(__nsh_hv27, "style", {
+						flex: 1,
+						flexBasis: 300,
+						minWidth: 280,
+						minHeight: 0,
+						gap: 7
+					});
+					insert(__nsh_hv27, [component(Row, { get children() {
+						return [(() => {
+							const __nsh_hv28 = element("text");
+							bindProp(__nsh_hv28, "style", () => t.h2);
+							const __nsh_hv29 = text("JWT");
+							append(__nsh_hv28, __nsh_hv29);
+							return __nsh_hv28;
+						})(), (() => {
+							const __nsh_hv30 = element("text");
+							bindProp(__nsh_hv30, "style", () => t.meta);
+							insert(__nsh_hv30, () => `${input().length} 字符`);
+							return __nsh_hv30;
+						})()];
+					} }), component(Editor, {
+						label: "JWT 输入",
+						get value() {
+							return input();
+						},
+						onChange: (value) => {
+							input.set(value);
+							error.set(null);
+							notice.set(null);
+						},
+						placeholder: "粘贴 JWT，可带 Bearer 前缀或换行"
+					})]);
+					return __nsh_hv27;
+				})(), (() => {
+					const __nsh_hv31 = element("view");
+					prop(__nsh_hv31, "style", {
+						flex: 1,
+						flexBasis: 300,
+						minWidth: 280,
+						minHeight: 0,
+						gap: 7
+					});
+					insert(__nsh_hv31, [component(Row, { get children() {
+						return [(() => {
+							const __nsh_hv32 = element("text");
+							bindProp(__nsh_hv32, "style", () => t.h2);
+							const __nsh_hv33 = text("解析结果");
+							append(__nsh_hv32, __nsh_hv33);
+							return __nsh_hv32;
+						})(), (() => {
+							const __nsh_hv34 = element("text");
+							bindProp(__nsh_hv34, "style", () => t.meta);
+							const __nsh_hv35 = text("Header / Payload 按 UTF-8 解码");
+							append(__nsh_hv34, __nsh_hv35);
+							return __nsh_hv34;
+						})()];
+					} }), () => result() ? (() => {
+						const __nsh_hv36 = element("view");
+						bindProp(__nsh_hv36, "style", () => ({
+							flex: 1,
+							minHeight: 0,
+							borderWidth: 1,
+							borderColor: c.line(),
+							borderRadius: r.control,
+							backgroundColor: c.bg(),
+							overflow: "hidden"
+						}));
+						const __nsh_hv37 = element("scroll");
+						prop(__nsh_hv37, "style", {
+							flex: 1,
+							minHeight: 0
+						});
+						const __nsh_hv38 = element("view");
+						prop(__nsh_hv38, "style", { padding: 12 });
+						insert(__nsh_hv38, component(ResultView, {
+							get result() {
+								return result();
+							},
+							onCopy: (label, value) => void copyText(label, value)
+						}));
+						append(__nsh_hv37, __nsh_hv38);
+						append(__nsh_hv36, __nsh_hv37);
+						return __nsh_hv36;
+					})() : error() ? component(Empty, {
+						title: "无法解析",
+						get hint() {
+							return error() ?? "";
+						}
+					}) : component(Empty, {
+						title: "等待解析",
+						hint: "粘贴 JWT 后点击「解析 JWT」，支持 Header / Payload 含中文。"
+					})]);
+					return __nsh_hv31;
+				})()];
+			}
+		}));
+		const __nsh_hv39 = element("view");
+		bindProp(__nsh_hv39, "style", () => ({
+			paddingHorizontal: 16,
+			paddingVertical: 10,
+			borderTopWidth: 1,
+			borderTopColor: c.line()
+		}));
+		insert(__nsh_hv39, component(Row, {
+			wrap: true,
+			gap: 8,
+			style: { justifyContent: "space-between" },
+			get children() {
+				return [(() => {
+					const __nsh_hv40 = element("view");
+					prop(__nsh_hv40, "style", {
+						flex: 1,
+						minWidth: 240
+					});
+					insert(__nsh_hv40, component(Notice, {
+						get message() {
+							return error() ?? notice() ?? "JWT 解析只解码 Header / Payload，不验证签名，也未检查 alg 是否可信。";
+						},
+						get tone() {
+							return error() ? "danger" : "neutral";
+						}
+					}));
+					return __nsh_hv40;
+				})(), component(Row, {
+					gap: 6,
+					get children() {
+						return [component(Button, {
+							label: "填入示例",
+							small: true,
+							onPress: () => {
+								input.set(SAMPLE_TOKEN);
+								runParse();
+							}
+						}), component(Button, {
+							label: "解析 JWT",
+							tone: "primary",
+							onPress: runParse
+						})];
+					}
+				})];
+			}
+		}));
+		append(__nsh_hv25, __nsh_hv26);
+		append(__nsh_hv25, __nsh_hv39);
+		insert(__nsh_hv25, component(Toolbar, {
+			title: "JWT 解析器",
+			hint: "Base64URL · UTF-8 · 本机解析，不验签",
+			get right() {
+				return component(Row, {
+					gap: 6,
+					get children() {
+						return component(Button, {
+							label: "清空",
+							small: true,
+							onPress: () => {
+								input.set("");
+								result.set(null);
+								error.set(null);
+								notice.set(null);
+							}
+						});
+					}
+				});
+			}
+		}), __nsh_hv26);
+		return __nsh_hv25;
+	})();
+}
+
+//#endregion
 //#region App.tsx
 const PAGES = [
 	{
 		id: "text-codec",
 		title: "编码 / 摘要",
 		subtitle: "Base64 · Hex · URL · SHA · HMAC",
-		render: App$3
+		render: App$4
 	},
 	{
 		id: "password-crypto",
 		title: "AES 加密",
 		subtitle: "AES-256-GCM · PBKDF2",
-		render: App$2
+		render: App$3
 	},
 	{
 		id: "sm-crypto",
 		title: "国密 SM",
 		subtitle: "SM2 · SM3 · SM4",
+		render: App$2
+	},
+	{
+		id: "jwt",
+		title: "JWT 解析",
+		subtitle: "Header · Payload · 时间声明",
 		render: App$1
 	}
 ];
@@ -6634,7 +7271,7 @@ function App() {
 		append(__nsh_hv3, __nsh_hv4);
 		const __nsh_hv5 = element("text");
 		bindProp(__nsh_hv5, "style", () => t.meta);
-		const __nsh_hv6 = text("编码摘要 · AES · 国密 SM · 全部本机计算 · ⌘1 … ⌘3 切换");
+		const __nsh_hv6 = text("编码摘要 · AES · 国密 SM · JWT · 全部本机计算 · ⌘1 … ⌘4 切换");
 		append(__nsh_hv5, __nsh_hv6);
 		append(__nsh_hv2, __nsh_hv3);
 		append(__nsh_hv2, __nsh_hv5);
