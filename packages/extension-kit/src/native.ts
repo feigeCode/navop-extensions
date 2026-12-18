@@ -85,6 +85,38 @@ export type DbFunction = {
   comment: string | null;
 };
 
+export type DriverCapabilities = {
+  driver: string;
+  queryCursor: boolean;
+  parameterBinding: boolean;
+  schemas: boolean;
+  usesSchemaAsDatabase: boolean;
+  views: boolean;
+  indexes: boolean;
+  functions: boolean;
+  procedures: boolean;
+  triggers: boolean;
+  sequences: boolean;
+  multiRowValues: boolean;
+};
+
+export type DbTrigger = { name: string; tableName: string; event: string; timing: string; definition: string | null };
+export type QueryTableRequest = {
+  sessionId: string; database: string; schema?: string; table: string; offset?: number; limit?: number; timeoutMs?: number;
+};
+export type ResultPage = {
+  columns: string[];
+  rows: (string | null)[][];
+  typedRows: import("./db").DbValue[][];
+  totalCount: number;
+  offset: number;
+};
+export type PageRequest = { handle: string; offset?: number; limit?: number };
+export type SqlRequest = { sessionId: string; sql: string; maxRows?: number; timeoutMs?: number };
+export type BoundQuery = SqlRequest & { params?: import("./db").DbValue[] };
+export type CursorRequest = Omit<BoundQuery, "maxRows"> & { batchSize?: number };
+export type Cursor = { cursor: string };
+
 export type NativeDbModule = {
   /** 列连接（需要 `db:connections:list`）。 */
   listConnections(): Promise<{ connections: unknown[] }>;
@@ -94,16 +126,26 @@ export type NativeDbModule = {
     database?: string;
   }): Promise<{ sessionId: string }>;
   /** 执行 SQL；读写分级由宿主按语句判定。 */
-  execute(options: {
-    sessionId: string;
-    sql: string;
-    maxRows?: number;
-  }): Promise<unknown>;
+  execute(options: SqlRequest): Promise<import("./db").RowBatch>;
+  query(options: BoundQuery): Promise<import("./db").RowBatch>;
+  openCursor(options: CursorRequest): Promise<Cursor>;
+  fetchCursor(options: Cursor): Promise<import("./db").RowBatch>;
+  closeCursor(options: Cursor): Promise<{ ok: boolean }>;
+  executeScript(options: SqlRequest & { transactional?: boolean }): Promise<{ results: import("./db").RowBatch[] }>;
+  cancelQuery(options: { sessionId: string }): Promise<{ cancelled: boolean }>;
+  queryTable(options: QueryTableRequest): Promise<import("./db").RowBatch & { totalCount: number }>;
+  getCapabilities(options: DbSource): Promise<DriverCapabilities>;
+  quoteIdentifier(options: DbSource & { name: string }): Promise<string>;
+  formatSql(options: DbSource & { sql: string }): Promise<string>;
+  buildExplainSql(options: DbSource & { sql: string }): Promise<string | null>;
+  getTableDdl(options: DbSource & { table: string }): Promise<string>;
+  listTriggers(options: DbSource): Promise<{ triggers: DbTrigger[] }>;
+  listProcedures(options: DbSource): Promise<{ procedures: DbFunction[] }>;
   listDatabases(options?: DbSource): Promise<{ databases: string[] }>;
   listSchemas(options: DbSource & { database: string }): Promise<{
     schemas: string[];
   }>;
-  /** 表与视图（元数据，只读；需要 `db:schema:<conn>`）。 */
+  /** 表与视图（元数据，只读；需要 `db:metadata:<conn>`）。 */
   listTables(options?: DbSource): Promise<{ tables: DbTable[] }>;
   /** 一张表的列、索引、外键（一次会话取全）。 */
   describeTable(options: DbSource & { table: string }): Promise<DbTableDescription>;
@@ -248,16 +290,23 @@ export type NativeUiModule = {
 };
 
 export type NativeAppModule = {
-  open(options?: {
-    extensionId?: string;
-    route?: string;
-    context?: Record<string, unknown>;
-  }): Promise<{ ok: boolean }>;
+  getCapabilities(): Promise<{ apiVersion: number; modules: string[]; permissions: string[] }>;
+  open(options?: import("./api").OpenAppOptions): Promise<{ ok: boolean }>;
   /** 原地放大当前面板（只有面板 surface 有效；页签里返回 ok:false）。 */
   maximize(): Promise<{ ok: boolean; maximized: boolean }>;
 };
 
 export type NavopNative = {
+  Editor: {
+    getText(options: { handle: string }): Promise<string>;
+    getSelectedText(options: { handle: string }): Promise<string>;
+    getCurrentStatement(options: { handle: string }): Promise<string | null>;
+    replaceSelection(options: { handle: string; text: string }): Promise<{ ok: boolean }>;
+  };
+  Results: {
+    getRows(options: PageRequest): Promise<ResultPage>;
+    getSelection(options: PageRequest): Promise<ResultPage>;
+  };
   Db: NativeDbModule;
   Terminal: NativeTerminalModule;
   Ui: NativeUiModule;

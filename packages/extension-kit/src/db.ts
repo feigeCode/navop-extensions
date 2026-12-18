@@ -11,6 +11,11 @@
 import { navopNative } from "./native";
 
 export type {
+  BoundQuery,
+  Cursor,
+  CursorRequest,
+  DriverCapabilities,
+  DbTrigger,
   DbColumnMetadata,
   DbForeignKey,
   DbFunction,
@@ -20,7 +25,7 @@ export type {
   DbTableDescription,
 } from "./native";
 
-import type { DbSource, DbTable, DbTableDescription, DbFunction } from "./native";
+import type { BoundQuery, Cursor, CursorRequest, DbSource, DbTable, DbTableDescription, DbFunction } from "./native";
 
 export type DbConnectionInfo = {
   id: number | string;
@@ -45,6 +50,8 @@ export type RowBatch = {
 };
 
 export type DbCallOptions = {
+  /** 超时或取消会关闭当前会话。0 代表不额外设置超时。 */
+  timeoutMs?: number;
   /** 单次执行的返回行数上限。 */
   maxRows?: number;
 };
@@ -60,7 +67,7 @@ export async function openSession(
   connectionId: number | string,
   database?: string,
 ): Promise<string> {
-  const options: { connectionId: number | string; database?: string } = { connectionId };
+  const options: { connectionId: string; database?: string } = { connectionId: normalizeId(connectionId) };
   if (database !== undefined) options.database = database;
   const answer = await navopNative().Db.openSession(options);
   const sessionId = answer?.sessionId;
@@ -76,9 +83,7 @@ export async function execute(
   sql: string,
   options: DbCallOptions = {},
 ): Promise<RowBatch> {
-  const payload: { sessionId: string; sql: string; maxRows?: number } = { sessionId, sql };
-  if (options.maxRows !== undefined) payload.maxRows = options.maxRows;
-  return (await navopNative().Db.execute(payload)) as RowBatch;
+  return navopNative().Db.execute({ ...options, sessionId, sql });
 }
 
 /** 列连接下的数据库（给会话句柄或连接）。 */
@@ -104,7 +109,7 @@ export async function listSchemas(
   return (answer?.schemas ?? []) as string[];
 }
 
-/** 库里的表与视图（只读元数据，需要 `db:schema:<conn>`）。 */
+/** 库里的表与视图（只读元数据，需要 `db:metadata:<conn>`）。 */
 export async function listTables(source: string | DbSource): Promise<DbTable[]> {
   const options = typeof source === "string" ? { sessionId: source } : source;
   const answer = await navopNative().Db.listTables(options);
@@ -144,7 +149,67 @@ export async function closeSession(sessionId: string): Promise<void> {
  */
 export async function refreshTree(connectionId?: number | string): Promise<number> {
   const options: { connectionId?: number | string } = {};
-  if (connectionId !== undefined) options.connectionId = connectionId;
+  if (connectionId !== undefined) options.connectionId = normalizeId(connectionId);
   const result = await navopNative().Db.refreshTree(options);
   return typeof result?.refreshed === "number" ? result.refreshed : 0;
+}
+
+function normalizeId(id: string | number): string {
+  if (typeof id === "string" && id.trim()) return id;
+  if (typeof id === "number" && Number.isSafeInteger(id) && id >= 0) return String(id);
+  throw new Error("INVALID_ARGUMENT: connectionId");
+}
+
+export async function withSession<T>(source: { connectionId: string | number; database?: string }, run: (sessionId: string) => Promise<T>): Promise<T> {
+  const id = await openSession(source.connectionId, source.database);
+  try {
+    return await run(id);
+  } finally {
+    await closeSession(id);
+  }
+}
+
+export const getCapabilities = (source: DbSource) => navopNative().Db.getCapabilities(source);
+export const quoteIdentifier = (source: DbSource, name: string) => navopNative().Db.quoteIdentifier({ ...source, name });
+export const formatSql = (source: DbSource, sql: string) => navopNative().Db.formatSql({ ...source, sql });
+export const buildExplainSql = (source: DbSource, sql: string) => navopNative().Db.buildExplainSql({ ...source, sql });
+export const getTableDdl = (source: DbSource, table: string) => navopNative().Db.getTableDdl({ ...source, table });
+export const listTriggers = async (source: DbSource) => (await navopNative().Db.listTriggers(source)).triggers;
+export const listProcedures = async (source: DbSource) => (await navopNative().Db.listProcedures(source)).procedures;
+export const executeScript = async (request: import("./native").SqlRequest & { transactional?: boolean }) => (await navopNative().Db.executeScript(request)).results;
+export const cancelQuery = async (sessionId: string) => (await navopNative().Db.cancelQuery({ sessionId })).cancelled;
+export const queryTable = (request: import("./native").QueryTableRequest) => navopNative().Db.queryTable(request);
+
+/** 使用驱动参数绑定。SQLite/MySQL 使用 ?，PostgreSQL 使用 $1、$2 等。 */
+export const query = (request: BoundQuery) => navopNative().Db.query(request);
+export const openCursor = (request: CursorRequest) => navopNative().Db.openCursor(request);
+export const fetchCursor = (handle: Cursor) => navopNative().Db.fetchCursor(handle);
+export const closeCursor = (handle: Cursor) => navopNative().Db.closeCursor(handle);
+
+/** 逐批读取；提前 break 或回调失败时也关闭游标。 */
+export async function* batches(request: CursorRequest): AsyncGenerator<RowBatch> {
+  const handle = await openCursor(request);
+  try {
+    for (;;) {
+      const batch = await fetchCursor(handle);
+      if (batch.rows.length) yield batch;
+      if (!batch.nextCursor) return;
+    }
+  } finally {
+    await closeCursor(handle);
+  }
+}
+
+/** Bounded concurrency, preserving schema (including duplicate names) and input order. */
+export async function describeTables(source: DbSource, tables: Pick<DbTable, "name" | "schema">[]) {
+  const rows = [];
+  for (const table of tables) {
+    const metadata = await describeTable({ ...source, schema: table.schema ?? source.schema }, table.name);
+    rows.push({ ...table, ...metadata });
+  }
+  return rows;
+}
+
+export async function getSchemaSnapshot(source: DbSource) {
+  return describeTables(source, await listTables(source));
 }

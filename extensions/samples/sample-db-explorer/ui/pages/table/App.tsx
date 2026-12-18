@@ -1,133 +1,103 @@
-// 表详情（tab 形态）：DB 树右键菜单打开的那一页。
-//
-// 启动上下文（`host.params.context`）由宿主注入，形状：
-//   { commandId, connectionId, databaseType, driverId, node: { id, name, type } }
-// 元数据全部走 `nativeModule("navop").Db`（清单要声明 modules 含 `db`，
-// 权限要 `db:connections:list` 与 `db:schema:<conn|*>`；预览数据另要 `db:read:`）。
 import { signal, Scroll, Text, View } from "nsh";
-import { describeTable, execute, listDatabases, listTables, openSession } from "@navop/extension-kit/db";
-import { params } from "../../lib/navop";
-import { c, hairline, panel, t } from "../../lib/theme";
+import { describeTable, formatSql, getTableDdl, listDatabases, listTables, queryTable, withSession } from "@navop/extension-kit/db";
+import { navopNative, onDidReceiveContext, params } from "../../lib/navop";
+import { c, panel, t } from "../../lib/theme";
 
 type DbContext = {
+  kind?: "editor" | "result";
+  handle?: string;
   connectionId?: number | string;
   databaseType?: string;
-  node?: { id?: string; name?: string; type?: string };
+  database?: string | null;
+  schema?: string | null;
+  node?: { name?: string; type?: string };
 };
 
 function actionButton(label: string, onPress: () => void) {
   return (
-    <View
-      role="button"
-      onPress={onPress}
-      style={{
-        display: "flex",
-        flexDirection: "row",
-        alignItems: "center",
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderRadius: 6,
-        backgroundColor: c.hover(),
-      }}
-    >
-      <Text style={{ fontSize: 13, color: c.text() }}>{label}</Text>
+    <View role="button" onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6, backgroundColor: c.hover() }}>
+      <Text style={t.label}>{label}</Text>
     </View>
   );
 }
 
 export default function TablePage() {
-  const context = (params.context ?? {}) as DbContext;
-  const connectionId = context.connectionId ?? null;
-  const tableName = context.node?.name ?? null;
-  const note = signal("（还没调用能力面）");
+  const context = signal<DbContext>(params.context ?? {});
+  const note = signal("请选择操作");
+  const formatted = signal("");
+  let version = 0;
+  onDidReceiveContext<DbContext | null>((next) => {
+    version++;
+    context.set(next ?? {});
+    formatted.set("");
+    note.set("请选择操作");
+  });
 
-  const describe = () => {
-    if (connectionId === null) {
-      note.set("没有 connectionId：这页是给库树菜单用的，请从库树右键打开");
-      return;
+  async function run(call: (ctx: DbContext) => Promise<unknown>) {
+    const current = ++version;
+    note.set("正在读取…");
+    try {
+      const result = await call(context());
+      if (current === version) note.set(typeof result === "string" ? result : JSON.stringify(result, null, 2));
+    } catch (error) {
+      if (current === version) note.set(String(error));
     }
-    if (!tableName) {
-      note.set("上下文里没有表名（从「表」节点右键打开才有）");
-      return;
-    }
-    describeTable({ connectionId }, tableName)
-      .then((result) => note.set(JSON.stringify(result, null, 2)))
-      .catch((error: unknown) => note.set(`描述失败: ${String(error)}`));
+  }
+
+  const source = () => {
+    const { connectionId, database, schema } = context();
+    if (connectionId == null) throw new Error("请从数据库菜单打开");
+    return { connectionId, database: database ?? undefined, schema: schema ?? undefined };
   };
 
-  const listDbs = () => {
-    if (connectionId === null) {
-      note.set("没有 connectionId");
-      return;
+  function actions(ctx: DbContext) {
+    const handle = ctx.handle;
+    if (ctx.kind === "editor" && handle) {
+      return [
+        actionButton("预览格式化 SQL", () => run(async () => {
+          const text = await navopNative().Editor.getSelectedText({ handle });
+          if (!text.trim()) throw new Error("请先选中 SQL");
+          const sql = await formatSql({ connectionId: ctx.connectionId }, text);
+          if (context() === ctx) formatted.set(sql);
+          return sql;
+        })),
+        formatted() ? actionButton("替换原选区", () => run(async () => {
+          await navopNative().Editor.replaceSelection({ handle, text: formatted() });
+          if (context() === ctx) formatted.set("");
+          return "已替换";
+        })) : null,
+      ];
     }
-    listDatabases({ connectionId })
-      .then((items) => note.set(JSON.stringify(items, null, 2)))
-      .catch((error: unknown) => note.set(`列库失败: ${String(error)}`));
-  };
-
-  const listTablesOfCurrent = () => {
-    if (connectionId === null) {
-      note.set("没有 connectionId");
-      return;
+    if (ctx.kind === "result" && handle) {
+      return [
+        actionButton("预览前 20 行", () => run(() => navopNative().Results.getRows({ handle, limit: 20 }))),
+        actionButton("预览选中行", () => run(() => navopNative().Results.getSelection({ handle, limit: 20 }))),
+      ];
     }
-    listTables({ connectionId })
-      .then((items) => note.set(JSON.stringify(items.slice(0, 20), null, 2)))
-      .catch((error: unknown) => note.set(`列表失败: ${String(error)}`));
-  };
-
-  const preview = () => {
-    if (connectionId === null || !tableName) {
-      note.set("预览需要 connectionId 与表名");
-      return;
-    }
-    const quoted = tableName.includes(".") ? tableName : tableName;
-    openSession(connectionId)
-      .then((sessionId) =>
-        execute(sessionId, `SELECT * FROM ${quoted} LIMIT 20`, { maxRows: 20 })
-          .then((batch) => {
-            note.set(JSON.stringify(batch, null, 2));
-            return sessionId;
-          })
-          .catch((error: unknown) => {
-            note.set(`查询失败: ${String(error)}`);
-            return sessionId;
-          }),
-      )
-      .catch((error: unknown) => note.set(`开会话失败: ${String(error)}`));
-  };
+    const table = ctx.node?.type !== "database" && ctx.node?.name;
+    return [
+      actionButton("列出数据库", () => run(() => listDatabases(source()))),
+      actionButton("列出当前库的表", () => run(() => listTables(source()))),
+      table ? actionButton("描述这张表", () => run(() => describeTable(source(), table))) : null,
+      table ? actionButton("查看 DDL", () => run(() => getTableDdl(source(), table))) : null,
+      table ? actionButton("预览 20 行", () => run(async () => {
+        const scope = source();
+        const database = scope.database;
+        if (!database) throw new Error("请选择数据库后重试");
+        return withSession(scope, (sessionId) => queryTable({ sessionId, database, schema: scope.schema, table, limit: 20 }));
+      })) : null,
+    ];
+  }
 
   return (
     <Scroll style={{ flex: 1, minHeight: 0, padding: 16 }}>
       <View style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <View style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <Text style={t.h2}>表详情</Text>
-          <Text style={t.meta}>
-            能力面：Db.listDatabases / listTables / describeTable / execute
-          </Text>
-        </View>
-
-        <View style={{ ...panel(), display: "flex", flexDirection: "column", gap: 6 }}>
-          <Text style={t.label}>启动上下文（host.params.context）</Text>
-          <View style={hairline()} />
-          <Text style={t.mono}>{`connectionId: ${String(connectionId ?? "null")}`}</Text>
-          <Text style={t.mono}>{`databaseType: ${context.databaseType ?? "null"}`}</Text>
-          <Text style={t.mono}>
-            {`node: ${context.node?.type ?? "null"} / ${tableName ?? "null"}`}
-          </Text>
-        </View>
-
-        <View style={{ display: "flex", flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-          {actionButton("列出数据库", listDbs)}
-          {actionButton("列出当前库的表", listTablesOfCurrent)}
-          {actionButton("描述这张表", describe)}
-          {actionButton("预览 20 行", preview)}
-        </View>
-
-        <View style={{ ...panel(), display: "flex", flexDirection: "column", gap: 8 }}>
-          <Text style={t.label}>结果</Text>
-          <View style={hairline()} />
-          <Text style={t.mono}>{note()}</Text>
-        </View>
+        <Text style={t.h2}>{context().kind === "editor" ? "SQL 编辑器" : context().kind === "result" ? "查询结果" : "表详情"}</Text>
+        <Text style={t.mono}>{`connectionId: ${context().connectionId ?? "—"}`}</Text>
+        <Text style={t.mono}>{`database: ${context().database ?? "—"} / ${context().schema ?? "—"}`}</Text>
+        <Text style={t.mono}>{`node: ${context().node?.type ?? "—"} / ${context().node?.name ?? "—"}`}</Text>
+        <View style={{ display: "flex", flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{actions(context())}</View>
+        <View style={panel()}><Text style={t.mono}>{note()}</Text></View>
       </View>
     </Scroll>
   );

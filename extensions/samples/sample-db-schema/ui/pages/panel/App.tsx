@@ -10,7 +10,7 @@ import { openApp } from "@navop/extension-kit/api";
 import { params } from "../../lib/navop";
 import { c, hairline, panel, t } from "../../lib/theme";
 
-type PanelContext = { connectionId?: number | string; connectionType?: string };
+type PanelContext = { connectionId?: number | string; connectionType?: string; database?: string };
 
 function actionButton(label: string, onPress: () => void) {
   return (
@@ -49,10 +49,10 @@ export default function Panel() {
     }
     listDatabases({ connectionId })
       .then((items) => {
-        databases.set(items);
-        const database = items[0];
+        const database = context.database || (items.length === 1 ? items[0] : undefined);
+        databases.set(database ? [database] : items);
         if (!database) {
-          note.set("连接下没有库");
+          note.set(items.length ? "请选择数据库" : "连接下没有库");
           return;
         }
         return listTables({ connectionId, database }).then((rows) => {
@@ -82,6 +82,7 @@ export default function Panel() {
       route: "schema",
       context: {
         connectionId,
+        database: databases().length === 1 ? databases()[0] : context.database,
         databaseType: context.connectionType ?? "database",
       },
     }).catch((error: unknown) => note.set(`打开失败: ${String(error)}`));
@@ -102,6 +103,15 @@ export default function Panel() {
           {actionButton("加载库与表", load)}
           {actionButton("在 tab 里打开", openInTab)}
         </View>
+        {databases().length > 1 ? databases().map((database) => actionButton(database, async () => {
+          if (connectionId == null) return;
+          try {
+            const rows = await listTables({ connectionId, database });
+            databases.set([database]);
+            tables.set(rows);
+            note.set(`${database}：${rows.length} 张表`);
+          } catch (error) { note.set(String(error)); }
+        })) : null}
 
         <View style={{ ...panel(), display: "flex", flexDirection: "column", gap: 4 }}>
           <Text style={t.label}>表</Text>
@@ -121,7 +131,7 @@ export default function Panel() {
                   paddingVertical: 3,
                 }}
               >
-                <Text style={{ ...t.mono, flex: 1 }} numberOfLines={1}>
+                <Text style={{ ...t.mono, flex: 1 }}>
                   {item.name}
                 </Text>
                 <Text style={t.meta}>{item.kind}</Text>
@@ -144,10 +154,10 @@ export default function Panel() {
                   paddingVertical: 2,
                 }}
               >
-                <Text style={{ ...t.mono, width: 120 }} numberOfLines={1}>
+                <Text style={{ ...t.mono, width: 120 }}>
                   {column.name}
                 </Text>
-                <Text style={{ ...t.meta, flex: 1 }} numberOfLines={1}>
+                <Text style={{ ...t.meta, flex: 1 }}>
                   {column.typeName}
                 </Text>
               </View>

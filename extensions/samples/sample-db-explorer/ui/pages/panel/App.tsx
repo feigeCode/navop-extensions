@@ -10,7 +10,7 @@ import { openApp } from "@navop/extension-kit/api";
 import { params } from "../../lib/navop";
 import { c, hairline, panel, t } from "../../lib/theme";
 
-type PanelContext = { connectionId?: number | string; connectionType?: string };
+type PanelContext = { connectionId?: number | string; connectionType?: string; database?: string; params?: { db_type?: string } };
 
 function actionButton(label: string, onPress: () => void) {
   return (
@@ -36,10 +36,27 @@ function actionButton(label: string, onPress: () => void) {
 export default function Panel() {
   const context = (params.context ?? {}) as PanelContext;
   const connectionId = context.connectionId ?? null;
-  const databases = signal<string[]>([]);
+  const activeDatabase = signal("");
+  const choices = signal<string[]>([]);
   const tables = signal<DbTable[]>([]);
   const note = signal("点上面按钮加载");
 
+  let version = 0;
+  const loadTables = async (database: string) => {
+    if (connectionId === null) return;
+    const current = ++version;
+    tables.set([]);
+    activeDatabase.set(database);
+    note.set("正在加载…");
+    try {
+      const rows = await listTables({ connectionId, database });
+      if (current !== version) return;
+      tables.set(rows);
+      note.set(`${database}：${rows.length} 张表`);
+    } catch (error) {
+      if (current === version) note.set(`失败: ${String(error)}`);
+    }
+  };
   const load = () => {
     if (connectionId === null) {
       note.set("面板上下文里没有 connectionId");
@@ -47,16 +64,13 @@ export default function Panel() {
     }
     listDatabases({ connectionId })
       .then((items) => {
-        databases.set(items);
-        const database = items[0];
+        choices.set(items);
+        const database = activeDatabase() || context.database || (items.length === 1 ? items[0] : undefined);
         if (!database) {
-          note.set("连接下没有库");
+          note.set(items.length ? "请选择数据库" : "连接下没有库");
           return;
         }
-        return listTables({ connectionId, database }).then((rows) => {
-          tables.set(rows);
-          note.set(`${database}：${rows.length} 张表`);
-        });
+        return loadTables(database);
       })
       .catch((error: unknown) => note.set(`失败: ${String(error)}`));
   };
@@ -66,8 +80,9 @@ export default function Panel() {
       route: "table",
       context: {
         connectionId,
-        databaseType: context.connectionType ?? "database",
-        node: { id: item.name, name: item.name, type: "table" },
+        database: activeDatabase(), schema: item.schema, table: item.name,
+        databaseType: context.params?.db_type ?? context.connectionType,
+        node: { name: item.name, type: item.kind },
       },
     }).catch((error: unknown) => note.set(`打开失败: ${String(error)}`));
   };
@@ -86,7 +101,8 @@ export default function Panel() {
         </View>
 
         <View style={{ ...panel(), display: "flex", flexDirection: "column", gap: 6 }}>
-          <Text style={t.label}>表</Text>
+          {choices().map((db) => actionButton(db, () => void loadTables(db)))}
+          <Text style={t.label}>{activeDatabase() || "表"}</Text>
           <View style={hairline()} />
           {tables().length === 0 ? (
             <Text style={t.meta}>{note()}</Text>
@@ -103,8 +119,8 @@ export default function Panel() {
                   paddingVertical: 3,
                 }}
               >
-                <Text style={{ ...t.mono, flex: 1 }} numberOfLines={1}>
-                  {item.name}
+                <Text style={{ ...t.mono, flex: 1 }}>
+                  {item.schema ? `${item.schema}.${item.name}` : item.name}
                 </Text>
                 <Text style={t.meta}>{item.kind}</Text>
               </View>

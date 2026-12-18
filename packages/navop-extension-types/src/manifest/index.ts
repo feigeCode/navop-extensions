@@ -156,6 +156,8 @@ export type ShellHostModule =
   | 'dev'
   | 'app'
   | 'db'
+  | 'editor'
+  | 'results'
   | 'ui'
   | 'terminal'
   | 'ai';

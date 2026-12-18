@@ -72,11 +72,11 @@ export default function App() {
             gap: 2,
           }}
         >
-          <Text style={t.h1} numberOfLines={1}>
+          <Text style={t.h1}>
             {title}
           </Text>
-          <Text style={t.meta} numberOfLines={1}>
-            modules: db / app / ui
+          <Text style={t.meta}>
+            db / editor / results
           </Text>
         </View>
         <View style={hairline()} />
@@ -118,7 +118,6 @@ export default function App() {
                   </Text>
                 </View>
                 <Text
-                  numberOfLines={1}
                   style={{ fontSize: 13, color: route() === item.id ? c.text() : c.muted() }}
                 >
                   {item.title}

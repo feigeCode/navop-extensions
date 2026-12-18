@@ -56,10 +56,10 @@ export default function App() {
         }}
       >
         <View style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 10 }}>
-          <Text style={t.h1} numberOfLines={1}>
+          <Text style={t.h1}>
             {title}
           </Text>
-          <Text style={t.meta} numberOfLines={1}>
+          <Text style={t.meta}>
             surface: tab · context: {params.context ? "有" : "null"}
           </Text>
         </View>
@@ -102,7 +102,6 @@ export default function App() {
                   </Text>
                 </View>
                 <Text
-                  numberOfLines={1}
                   style={{ fontSize: 13, color: route() === item.id ? c.text() : c.muted() }}
                 >
                   {item.title}

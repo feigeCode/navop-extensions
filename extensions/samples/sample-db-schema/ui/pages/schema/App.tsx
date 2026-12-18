@@ -5,7 +5,7 @@ import type { DbColumnMetadata, DbTable } from "@navop/extension-kit/db";
 import { params } from "../../lib/navop";
 import { c, hairline, panel, t } from "../../lib/theme";
 
-type TabContext = { connectionId?: number | string; databaseType?: string };
+type TabContext = { connectionId?: number | string; databaseType?: string; database?: string };
 
 function actionButton(label: string, onPress: () => void) {
   return (
@@ -44,10 +44,10 @@ export default function SchemaPage() {
     }
     listDatabases({ connectionId })
       .then((items) => {
-        databases.set(items);
-        const database = items[0];
+        const database = context.database || (items.length === 1 ? items[0] : undefined);
+        databases.set(database ? [database] : items);
         if (!database) {
-          note.set("连接下没有库");
+          note.set(items.length ? "请选择数据库" : "连接下没有库");
           return;
         }
         return listTables({ connectionId, database }).then((rows) => {
@@ -83,6 +83,15 @@ export default function SchemaPage() {
         <View style={{ display: "flex", flexDirection: "row", gap: 6 }}>
           {actionButton("列库与表", loadTables)}
         </View>
+        {databases().length > 1 ? databases().map((database) => actionButton(database, async () => {
+          if (connectionId == null) return;
+          try {
+            const rows = await listTables({ connectionId, database });
+            databases.set([database]);
+            tables.set(rows);
+            note.set(`${database}：${rows.length} 张表`);
+          } catch (error) { note.set(String(error)); }
+        })) : null}
 
         <View style={{ ...panel(), display: "flex", flexDirection: "column", gap: 4 }}>
           <Text style={t.label}>表</Text>
@@ -102,7 +111,7 @@ export default function SchemaPage() {
                   paddingVertical: 3,
                 }}
               >
-                <Text style={{ ...t.mono, flex: 1 }} numberOfLines={1}>
+                <Text style={{ ...t.mono, flex: 1 }}>
                   {item.name}
                 </Text>
                 <Text style={t.meta}>{item.kind}</Text>
@@ -127,10 +136,10 @@ export default function SchemaPage() {
                   paddingVertical: 2,
                 }}
               >
-                <Text style={{ ...t.mono, width: 160 }} numberOfLines={1}>
+                <Text style={{ ...t.mono, width: 160 }}>
                   {column.name}
                 </Text>
-                <Text style={{ ...t.meta, flex: 1 }} numberOfLines={1}>
+                <Text style={{ ...t.meta, flex: 1 }}>
                   {column.typeName}
                 </Text>
                 <Text style={t.meta}>

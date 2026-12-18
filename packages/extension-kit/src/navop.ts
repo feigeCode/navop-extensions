@@ -50,7 +50,7 @@ export type Params = {
   /**
    * 打开时的宿主上下文（如 DB 树右键菜单的 kind:"nsh" 命令会带
    * `{commandId, connectionId, databaseType, node}`）；普通打开是 null。
-   * 同 (extension, route) 的 tab 复用时不会重放。
+   * 同 (extension, route) 的 tab 复用时通过 onDidReceiveContext 接收更新。
    */
   context?: Record<string, unknown> | null;
   /** surface 形态："tab"（默认）或 "panel"（终端侧边栏面板）。 */
@@ -86,6 +86,11 @@ export const SLOW_TIMEOUT_MS = 60_000;
 
 /** 启动事实：模块顶层读一次即可。 */
 export const params = host.params as unknown as Params;
+
+/** 监听已打开页签的后续命令；host.params 保留首帧的快照。 */
+export function onDidReceiveContext<T = Record<string, unknown>>(listener: (context: T) => void) {
+  return host.on<T>("navop.app.context", listener);
+}
 
 /** 当前页面的 view 身份。 */
 export const extension: ExtensionInfo = params.extension ?? { id: "", title: "" };

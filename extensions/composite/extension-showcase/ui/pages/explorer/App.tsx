@@ -87,9 +87,11 @@ export default function Explorer() {
       if (connections.length === 0) return { connections, note: "工作区里没有数据库连接" };
       const first = connections[0];
       const sessionId = await openSession(first.id);
-      const databases = await listDatabases(sessionId);
-      await closeSession(sessionId);
-      return { connections, databases };
+      try {
+        return { connections, databases: await listDatabases(sessionId) };
+      } finally {
+        await closeSession(sessionId);
+      }
     });
 
   // 元数据：列库里的表/视图，再描述第一张表（列、索引、外键一次取全）。
@@ -264,7 +266,7 @@ export default function Explorer() {
 
         {section(
           "navop.db — 数据库会话",
-          "modules:[\"db\"] + 权限 db:connections:list / db:read:*。",
+          "modules: db / event；权限 db:connections:list / db:metadata:* / db:read:*。",
           [
             actionButton("列连接 → 开会话 → 列库 → 关会话", demoDb),
             actionButton("刷新宿主里的数据库树", demoRefreshTree),

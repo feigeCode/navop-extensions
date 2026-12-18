@@ -26,6 +26,7 @@
   "permissions": [
     "shell:exec",
     "db:connections:list",
+    "db:metadata:*",
     "db:read:*"
   ],
   "contributes": {
@@ -44,6 +45,7 @@
         "ui",
         "app",
         "terminal",
+        "event",
         "db"
       ],
       "icon": "icons/showcase.svg"

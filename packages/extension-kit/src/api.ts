@@ -43,6 +43,8 @@ export async function notify(
 // -- navop.app --
 
 export type OpenAppOptions = {
+  mode?: "reuse" | "new" | "singleton";
+  instanceKey?: string;
   /** 目标扩展 id；缺省打开本扩展（页面自己所在 app）。 */
   extensionId?: string;
   /** 打开的初始路由（进目标页面的 host.params.route）。 */
@@ -53,14 +55,12 @@ export type OpenAppOptions = {
 
 /**
  * 打开一个扩展 app tab（跨 surface 导航）。目标 tab 按
- * (extensionId, route) 复用：已有同键 tab 只激活，不重放 context。
+ * (extensionId, route) 复用：已有同键 tab 会收到 navop.app.context。
  */
 export async function openApp(options: OpenAppOptions = {}): Promise<void> {
-  const payload: {
-    extensionId?: string;
-    route?: string;
-    context?: Record<string, unknown>;
-  } = {};
+  const payload: OpenAppOptions = {};
+  if (options.mode) payload.mode = options.mode;
+  if (options.instanceKey !== undefined) payload.instanceKey = options.instanceKey;
   if (options.extensionId) payload.extensionId = options.extensionId;
   if (options.route) payload.route = options.route;
   if (options.context) payload.context = options.context;

@@ -27,9 +27,7 @@
   },
   "permissions": [
     "shell:exec",
-    "db:connections:list",
-    "db:schema:*",
-    "db:read:*"
+    "db:metadata:*"
   ],
   "contributes": {
     "shellApp": {
