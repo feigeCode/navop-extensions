@@ -80,8 +80,8 @@ func dmSchemasSQL(cfg dbipc.Config, database string) string {
 
 func dmObjectsSQL(cfg dbipc.Config, database, schema string, kinds []string) string {
 	ownerFilter := ""
-	if owner := dmOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", escapeSQL(owner))
+	if owner, configured := dmOwner(database, schema); owner != "" {
+		ownerFilter = dmOwnerPredicate("o.OWNER", owner, configured)
 	}
 	// 注意：不要改回 “ALL_TABLES / ALL_VIEWS 两段 UNION ALL” 的写法。
 	// 同库同 schema 实测：旧写法 350ms，下面 ALL_OBJECTS 驱动只要 186ms，
@@ -94,11 +94,8 @@ func dmObjectsSQL(cfg dbipc.Config, database, schema string, kinds []string) str
 }
 
 func dmColumnsSQL(cfg dbipc.Config, database, schema, table string) string {
-	owner, table := dmOwnerAndTable(database, schema, table)
-	ownerFilter := ""
-	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND c.OWNER = '%s'", escapeSQL(owner))
-	}
+	owner, table, configured := dmOwnerAndTable(database, schema, table)
+	ownerFilter := dmOwnerPredicate("c.OWNER", owner, configured)
 	// 注意：不要改回 “LEFT JOIN ALL_COL_COMMENTS cc ON cc.OWNER = c.OWNER” 的写法。
 	// 达梦 ALL_COL_COMMENTS 的 OWNER 列是坏的（视图里 SCH→UR 关联给出了别的用户名：
 	// 实测库 “ai-manager-330-dev” 的行 OWNER 显示成 V8_TEST），按 OWNER 关联永远命中不了，
@@ -110,17 +107,13 @@ func dmColumnsSQL(cfg dbipc.Config, database, schema, table string) string {
 	// VARCHAR2/DECIMAL。写法与 navop 原生 Oracle 插件 list_columns 一致。
 	// 单位：达梦把按字符声明的 VARCHAR(50 CHAR) 记成 SCALE=7（V8 1-1-190+），
 	// 按字节声明则是 SCALE=0，回读带上 ' CHAR' 才能往返不丢语义（#697）。
-	return fmt.Sprintf("SELECT c.COLUMN_ID, c.COLUMN_NAME, c.DATA_TYPE || CASE WHEN c.DATA_TYPE IN ('VARCHAR','VARCHAR2','NVARCHAR2','CHAR','NCHAR','RAW') THEN '(' || c.CHAR_LENGTH || CASE WHEN c.SCALE = 7 AND c.DATA_TYPE IN ('VARCHAR','VARCHAR2','NVARCHAR','NVARCHAR2') THEN ' CHAR' ELSE '' END || ')' WHEN c.DATA_TYPE IN ('NUMBER','DECIMAL','DEC','NUMERIC') AND c.DATA_PRECISION IS NOT NULL THEN CASE WHEN c.DATA_SCALE > 0 THEN '(' || c.DATA_PRECISION || ',' || c.DATA_SCALE || ')' ELSE '(' || c.DATA_PRECISION || ')' END ELSE '' END, c.NULLABLE, c.DATA_DEFAULT, NVL(cc.COMMENTS, '') FROM ALL_TAB_COLUMNS c LEFT JOIN ALL_COL_COMMENTS cc ON cc.SCHEMA_NAME = c.OWNER AND cc.TABLE_NAME = c.TABLE_NAME AND cc.COLUMN_NAME = c.COLUMN_NAME WHERE c.TABLE_NAME = '%s'%s ORDER BY c.COLUMN_ID", escapeSQL(table), ownerFilter)
+	return fmt.Sprintf("SELECT c.COLUMN_ID, c.COLUMN_NAME, c.DATA_TYPE || CASE WHEN c.DATA_TYPE IN ('VARCHAR','VARCHAR2','NVARCHAR','NVARCHAR2','CHAR','NCHAR','RAW') THEN '(' || c.CHAR_LENGTH || CASE WHEN c.SCALE = 7 AND c.DATA_TYPE IN ('VARCHAR','VARCHAR2','NVARCHAR','NVARCHAR2') THEN ' CHAR' ELSE '' END || ')' WHEN c.DATA_TYPE IN ('NUMBER','DECIMAL','DEC','NUMERIC') AND c.DATA_PRECISION IS NOT NULL THEN CASE WHEN c.DATA_SCALE > 0 THEN '(' || c.DATA_PRECISION || ',' || c.DATA_SCALE || ')' ELSE '(' || c.DATA_PRECISION || ')' END ELSE '' END, c.NULLABLE, c.DATA_DEFAULT, NVL(cc.COMMENTS, '') FROM ALL_TAB_COLUMNS c LEFT JOIN ALL_COL_COMMENTS cc ON cc.SCHEMA_NAME = c.OWNER AND cc.TABLE_NAME = c.TABLE_NAME AND cc.COLUMN_NAME = c.COLUMN_NAME WHERE c.TABLE_NAME = '%s'%s ORDER BY c.COLUMN_ID", escapeSQL(table), ownerFilter)
 }
 
 func dmIndexesSQL(cfg dbipc.Config, database, schema, table string) string {
-	owner, table := dmOwnerAndTable(database, schema, table)
-	ownerFilter := ""
-	pkOwnerFilter := ""
-	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND c.TABLE_OWNER = '%s'", escapeSQL(owner))
-		pkOwnerFilter = fmt.Sprintf(" AND pk.OWNER = '%s'", escapeSQL(owner))
-	}
+	owner, table, configured := dmOwnerAndTable(database, schema, table)
+	ownerFilter := dmOwnerPredicate("c.TABLE_OWNER", owner, configured)
+	pkOwnerFilter := dmOwnerPredicate("pk.OWNER", owner, configured)
 	// 注意：不要改回 “ALL_INDEXES 驱动 + LEFT JOIN ALL_CONSTRAINTS” 的写法。
 	// 达梦无法把 TABLE_NAME/TABLE_OWNER 下推到 ALL_INDEXES，单表索引查询实测 20s 以上
 	// （同一实例 23.7s），会直接撞上上层 30s 请求超时，表现为树节点加载很慢/偶发失败。
@@ -130,26 +123,23 @@ func dmIndexesSQL(cfg dbipc.Config, database, schema, table string) string {
 }
 
 func dmForeignKeysSQL(cfg dbipc.Config, database, schema, table string) string {
-	owner, table := dmOwnerAndTable(database, schema, table)
-	ownerFilter := ""
-	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND fk.OWNER = '%s'", escapeSQL(owner))
-	}
+	owner, table, configured := dmOwnerAndTable(database, schema, table)
+	ownerFilter := dmOwnerPredicate("fk.OWNER", owner, configured)
 	return fmt.Sprintf("SELECT fk.CONSTRAINT_NAME, LISTAGG(fkc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY fkc.POSITION), pk.OWNER, pk.TABLE_NAME, LISTAGG(pkc.COLUMN_NAME, ',') WITHIN GROUP (ORDER BY fkc.POSITION), 'NO ACTION', fk.DELETE_RULE FROM ALL_CONSTRAINTS fk JOIN ALL_CONS_COLUMNS fkc ON fkc.OWNER = fk.OWNER AND fkc.CONSTRAINT_NAME = fk.CONSTRAINT_NAME JOIN ALL_CONSTRAINTS pk ON pk.OWNER = fk.R_OWNER AND pk.CONSTRAINT_NAME = fk.R_CONSTRAINT_NAME JOIN ALL_CONS_COLUMNS pkc ON pkc.OWNER = pk.OWNER AND pkc.CONSTRAINT_NAME = pk.CONSTRAINT_NAME AND pkc.POSITION = fkc.POSITION WHERE fk.CONSTRAINT_TYPE = 'R' AND fk.TABLE_NAME = '%s'%s GROUP BY fk.CONSTRAINT_NAME, pk.OWNER, pk.TABLE_NAME, fk.DELETE_RULE ORDER BY fk.CONSTRAINT_NAME", escapeSQL(table), ownerFilter)
 }
 
 func dmViewsSQL(cfg dbipc.Config, database, schema string) string {
 	ownerFilter := ""
-	if owner := dmOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND v.OWNER = '%s'", escapeSQL(owner))
+	if owner, configured := dmOwner(database, schema); owner != "" {
+		ownerFilter = dmOwnerPredicate("v.OWNER", owner, configured)
 	}
 	return "SELECT v.VIEW_NAME, v.OWNER, NVL(c.COMMENTS, ''), 'NO', NVL(v.TEXT, '') FROM ALL_VIEWS v LEFT JOIN ALL_TAB_COMMENTS c ON c.OWNER = v.OWNER AND c.TABLE_NAME = v.VIEW_NAME WHERE 1 = 1" + ownerFilter + " ORDER BY v.OWNER, v.VIEW_NAME"
 }
 
 func dmFunctionsSQL(cfg dbipc.Config, database, schema string) string {
 	ownerFilter := ""
-	if owner := dmOwner(database, schema); owner != "" {
-		ownerFilter = fmt.Sprintf(" AND o.OWNER = '%s'", escapeSQL(owner))
+	if owner, configured := dmOwner(database, schema); owner != "" {
+		ownerFilter = dmOwnerPredicate("o.OWNER", owner, configured)
 	}
 	// 注意：达梦的 ALL_PROCEDURES 没有 DATA_TYPE 列，旧写法引用 p.DATA_TYPE 会直接
 	// 报错 -2207「无法解析的成员访问表达式[p.DATA_TYPE]」，导致“函数”节点加载失败。
@@ -158,11 +148,8 @@ func dmFunctionsSQL(cfg dbipc.Config, database, schema string) string {
 }
 
 func dmViewDefinitionSQL(cfg dbipc.Config, database, schema, view string) string {
-	owner, view := dmOwnerAndTable(database, schema, view)
-	ownerFilter := ""
-	if owner != "" {
-		ownerFilter = fmt.Sprintf(" AND OWNER = '%s'", escapeSQL(owner))
-	}
+	owner, view, configured := dmOwnerAndTable(database, schema, view)
+	ownerFilter := dmOwnerPredicate("OWNER", owner, configured)
 	return fmt.Sprintf("SELECT TEXT, 'NO' FROM ALL_VIEWS WHERE VIEW_NAME = '%s'%s", escapeSQL(view), ownerFilter)
 }
 
@@ -171,30 +158,50 @@ func dmViewDefinitionSQL(cfg dbipc.Config, database, schema, view string) string
 // signature. The owner argument is omitted when unknown so the provider uses
 // the connected user's schema.
 func dmDumpDDL(cfg dbipc.Config, database, schema, table string) string {
-	owner, table := dmOwnerAndTable(database, schema, table)
+	owner, table, _ := dmOwnerAndTable(database, schema, table)
 	if owner == "" {
 		return fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('TABLE', '%s') FROM DUAL", escapeSQL(table))
 	}
 	return fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('TABLE', '%s', '%s') FROM DUAL", escapeSQL(table), escapeSQL(owner))
 }
 
-func dmOwner(database, schema string) string {
-	if strings.TrimSpace(schema) != "" {
-		return schema
+// dmOwner 解析 catalog 过滤用的 owner。schema 由宿主从字典里取到后原样透传，
+// 必须精确匹配；schema 为空时只能回退到连接配置里的 database，这个值是用户手输
+// 的，大小写未必与字典一致（旧实现正是把它折成大写才“碰巧”能命中全大写 schema），
+// 因此 configured=true 时调用方要按大小写不敏感兜底。
+func dmOwner(database, schema string) (owner string, configured bool) {
+	if trimmed := strings.TrimSpace(schema); trimmed != "" {
+		return stripIdentifierQuotes(trimmed), false
 	}
-	return database
+	return stripIdentifierQuotes(database), true
 }
 
-func dmOwnerAndTable(database, schema, table string) (string, string) {
-	owner := dmOwner(database, schema)
-	name := strings.TrimSpace(table)
+func dmOwnerAndTable(database, schema, table string) (owner, name string, configured bool) {
+	owner, configured = dmOwner(database, schema)
+	name = strings.TrimSpace(table)
 	if owner == "" {
 		if parts := strings.SplitN(name, ".", 2); len(parts) == 2 {
-			owner = parts[0]
+			owner = stripIdentifierQuotes(parts[0])
 			name = parts[1]
+			// 限定名里的 owner 来自调用方（宿主/目录），按原值精确匹配。
+			configured = false
 		}
 	}
-	return stripIdentifierQuotes(owner), stripIdentifierQuotes(name)
+	return owner, stripIdentifierQuotes(name), configured
+}
+
+// dmOwnerPredicate 生成 owner 过滤条件。configured=true 表示 owner 来自连接配置
+// （用户手输），此时按大小写不敏感兜底：配置写 "AI-MANAGER-330-DEV"、字典原值是
+// "ai-manager-330-dev" 时不至于静默查不到任何对象。字典原值一律精确匹配，避免
+// 同名不同大小的多个 schema 被合并。
+func dmOwnerPredicate(column, owner string, configured bool) string {
+	if owner == "" {
+		return ""
+	}
+	if configured {
+		return fmt.Sprintf(" AND UPPER(%s) = UPPER('%s')", column, escapeSQL(owner))
+	}
+	return fmt.Sprintf(" AND %s = '%s'", column, escapeSQL(owner))
 }
 
 func dmKindFilter(kinds []string) string {

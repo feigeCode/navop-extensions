@@ -161,3 +161,70 @@ func TestColumnsSQLProjectsLengthUnit(t *testing.T) {
 		}
 	}
 }
+
+// 回归：schema 未选时 owner 回退到连接配置里的 database。这是用户手输的值，大小写
+// 未必与字典一致；旧实现把它折成大写在任何实例上都“碰巧”能命中全大写 schema，
+// 改成精确匹配后必须按大小写不敏感兜底，否则配置与字典大小写不一致时列表静默为空。
+func TestConfiguredOwnerFallbackMatchesIgnoringCase(t *testing.T) {
+	cfg := ConfigFromWireNoError(t, map[string]any{
+		"host":     "127.0.0.1",
+		"username": "SYSDBA",
+	})
+
+	spec := Spec()
+	objects := spec.SchemaSQL.Objects(cfg, "AI-MANAGER-330-DEV", "", nil)
+	if !strings.Contains(objects, "UPPER(o.OWNER) = UPPER('AI-MANAGER-330-DEV')") {
+		t.Fatalf("objects SQL must match the configured owner case-insensitively, got %q", objects)
+	}
+	columns := spec.SchemaSQL.Columns(cfg, "AI-MANAGER-330-DEV", "", "t")
+	if !strings.Contains(columns, "UPPER(c.OWNER) = UPPER('AI-MANAGER-330-DEV')") {
+		t.Fatalf("columns SQL must match the configured owner case-insensitively, got %q", columns)
+	}
+
+	// 字典原值仍然精确匹配：同名不同大小的多个 schema 不能被合并。
+	views := spec.SchemaSQL.Views(cfg, "AI_M_TEST", "ai-manager-330-dev")
+	if strings.Contains(views, "UPPER(") {
+		t.Fatalf("catalog owner must still match exactly, got %q", views)
+	}
+	if !strings.Contains(views, "v.OWNER = 'ai-manager-330-dev'") {
+		t.Fatalf("views SQL lost the exact catalog owner filter, got %q", views)
+	}
+}
+
+// 回归：schema 节点值带双引号时（例如从 SQL 里复制 "MixedCase"），原来只有列/索引
+// 路径去引号，对象/视图/函数列表不去，表现为“列表空、点进去又看得到列”。
+func TestCatalogOwnerStripsIdentifierQuotesOnEveryPath(t *testing.T) {
+	cfg := ConfigFromWireNoError(t, map[string]any{
+		"host":     "127.0.0.1",
+		"username": "SYSDBA",
+	})
+
+	spec := Spec()
+	cases := map[string]string{
+		"objects":   spec.SchemaSQL.Objects(cfg, "AI_M_TEST", `"MixedCase"`, nil),
+		"views":     spec.SchemaSQL.Views(cfg, "AI_M_TEST", `"MixedCase"`),
+		"functions": spec.SchemaSQL.Functions(cfg, "AI_M_TEST", `"MixedCase"`),
+		"columns":   spec.SchemaSQL.Columns(cfg, "AI_M_TEST", `"MixedCase"`, "t"),
+	}
+	for name, sql := range cases {
+		if strings.Contains(sql, `"MixedCase"`) {
+			t.Fatalf("%s SQL kept the identifier quotes and cannot match the catalog spelling: %q", name, sql)
+		}
+		if !strings.Contains(sql, "'MixedCase'") {
+			t.Fatalf("%s SQL lost the stripped owner filter: %q", name, sql)
+		}
+	}
+}
+
+// 回归（#697 边角）：NVARCHAR 在外层类型列表里缺失，导致 NVARCHAR 列既不带长度也
+// 不带单位，设计器里读成裸 NVARCHAR，与同一张表里 VARCHAR 列的表现不一致。
+func TestColumnsSQLProjectsNVARCHARLength(t *testing.T) {
+	cfg := ConfigFromWireNoError(t, map[string]any{
+		"host":     "127.0.0.1",
+		"username": "SYSDBA",
+	})
+	sql := Spec().SchemaSQL.Columns(cfg, "AI_M_TEST", "ai-manager-330-dev", "t")
+	if !strings.Contains(sql, "'NVARCHAR','NVARCHAR2'") {
+		t.Fatalf("columns SQL must project length for NVARCHAR, got %q", sql)
+	}
+}
