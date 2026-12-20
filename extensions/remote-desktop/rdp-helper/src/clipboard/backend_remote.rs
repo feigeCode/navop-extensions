@@ -12,6 +12,7 @@ impl TextClipboardBackend {
     pub(super) fn receive_remote_files(&self, files: &[FileDescriptor], clip_data_id: Option<u32>) {
         let transfer_id = lock_state(&self.shared).pending_remote;
         let Some(transfer_id) = transfer_id else {
+            self.release_remote_lock(clip_data_id);
             return;
         };
         let result = RemoteClipboardLayout::validate(files).and_then(|layout| {
@@ -24,16 +25,19 @@ impl TextClipboardBackend {
                 },
             )
         });
-        self.install_remote_transfer(transfer_id, result);
+        self.install_remote_transfer(transfer_id, clip_data_id, result);
     }
 
     pub(super) fn install_remote_transfer(
         &self,
         transfer_id: u64,
+        clip_data_id: Option<u32>,
         result: anyhow::Result<RemoteClipboardTransfer>,
     ) {
         let mut state = lock_state(&self.shared);
         if state.pending_remote != Some(transfer_id) {
+            drop(state);
+            self.release_remote_lock(clip_data_id);
             return;
         }
         state.pending_remote = None;
@@ -45,7 +49,7 @@ impl TextClipboardBackend {
             Ok(action)
         });
         drop(state);
-        self.dispatch_remote_result(transfer_id, action);
+        self.dispatch_remote_result(transfer_id, clip_data_id, action);
     }
 
     pub(super) fn advance_remote_transfer(&self, response: FileContentsResponse<'_>) {
@@ -54,6 +58,7 @@ impl TextClipboardBackend {
             return;
         };
         let transfer_id = transfer.transfer_id();
+        let clip_data_id = transfer.clip_data_id();
         let action = transfer.advance(response, state.allocate_stream_id());
         if matches!(
             action,
@@ -68,12 +73,13 @@ impl TextClipboardBackend {
             state.last_remote_file_ready_at = Some(std::time::Instant::now());
         }
         drop(state);
-        self.dispatch_remote_result(transfer_id, action);
+        self.dispatch_remote_result(transfer_id, clip_data_id, action);
     }
 
     pub(super) fn dispatch_remote_result(
         &self,
         transfer_id: u64,
+        clip_data_id: Option<u32>,
         result: anyhow::Result<RemoteTransferAction>,
     ) {
         match result {
@@ -95,6 +101,7 @@ impl TextClipboardBackend {
                         transfer_id,
                         "failed to request remote RDP clipboard file contents"
                     );
+                    self.release_remote_lock(clip_data_id);
                     let _ = self.output_tx.send(HelperEvent::ClipboardTransferFailed {
                         transfer_id,
                         message: "RDP clipboard channel closed during the file transfer"
@@ -103,6 +110,7 @@ impl TextClipboardBackend {
                 }
             }
             Ok(RemoteTransferAction::Ready(paths)) => {
+                self.release_remote_lock(clip_data_id);
                 tracing::info!(
                     transfer_id,
                     files = paths.len(),
@@ -122,11 +130,27 @@ impl TextClipboardBackend {
             Ok(RemoteTransferAction::Ignore) => {}
             Err(error) => {
                 tracing::warn!(?error, transfer_id, "RDP clipboard transfer failed");
+                self.release_remote_lock(clip_data_id);
                 let _ = self.output_tx.send(HelperEvent::ClipboardTransferFailed {
                     transfer_id,
                     message: error.to_string(),
                 });
             }
+        }
+    }
+
+    fn release_remote_lock(&self, clip_data_id: Option<u32>) {
+        let Some(clip_data_id) = clip_data_id else {
+            return;
+        };
+        if let Err(error) =
+            self.send_clipboard(ClipboardMessage::SendUnlockClipboard { clip_data_id })
+        {
+            tracing::warn!(
+                ?error,
+                clip_data_id,
+                "failed to release the remote RDP clipboard lock"
+            );
         }
     }
 
@@ -137,15 +161,15 @@ impl TextClipboardBackend {
                 .clip_data_id()
                 .is_some_and(|id| clip_data_ids.iter().any(|lock| lock.0 == id))
         });
-        let transfer_id = matches.then(|| {
-            state
-                .remote_transfer
-                .take()
-                .expect("matching transfer exists")
-                .transfer_id()
-        });
+        let transfer = if matches {
+            state.remote_transfer.take()
+        } else {
+            None
+        };
         drop(state);
-        if let Some(transfer_id) = transfer_id {
+        if let Some(transfer) = transfer {
+            let transfer_id = transfer.transfer_id();
+            self.release_remote_lock(transfer.clip_data_id());
             let _ = self.output_tx.send(HelperEvent::ClipboardTransferFailed {
                 transfer_id,
                 message: "remote clipboard snapshot expired".to_string(),

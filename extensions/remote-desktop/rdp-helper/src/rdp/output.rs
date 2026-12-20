@@ -48,6 +48,20 @@ impl PendingCursor {
 impl RdpOutputMapper {
     pub(super) fn map(&mut self, event: RdpOutputEvent) -> Vec<HelperEvent> {
         match event {
+            // Session metadata and optional channels without a corresponding host event.
+            RdpOutputEvent::Authentication { .. }
+            | RdpOutputEvent::ServerInputFlags(_)
+            | RdpOutputEvent::DesktopSize(_)
+            | RdpOutputEvent::MonitorLayoutRejected
+            | RdpOutputEvent::RemoteSessionId(_)
+            | RdpOutputEvent::WindowSurfaceUpdates(_)
+            | RdpOutputEvent::LogonError(_)
+            | RdpOutputEvent::KeyboardIndicators(_)
+            | RdpOutputEvent::KeyboardImeStatus(_)
+            | RdpOutputEvent::PlaySound(_)
+            | RdpOutputEvent::ServerStatus(_)
+            | RdpOutputEvent::NetworkCharacteristics { .. }
+            | RdpOutputEvent::RdpeiInputState(_) => Vec::new(),
             RdpOutputEvent::Connected
             | RdpOutputEvent::LoginComplete
             | RdpOutputEvent::PostLogonDisplayRedraw

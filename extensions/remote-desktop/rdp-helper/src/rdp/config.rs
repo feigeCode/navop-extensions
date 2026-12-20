@@ -130,6 +130,7 @@ fn platform_type() -> MajorPlatformType {
 
 #[cfg(test)]
 mod tests {
+    use ironrdp::connector::AudioPlaybackMode;
     use ironrdp::pdu::rdp::client_info::PerformanceFlags;
 
     use super::*;
@@ -182,8 +183,12 @@ mod tests {
             #[cfg(feature = "sound")]
             {
                 assert_eq!(
-                    audio_playback,
-                    config.connector().enable_audio_playback,
+                    if audio_playback {
+                        AudioPlaybackMode::Client
+                    } else {
+                        AudioPlaybackMode::Disabled
+                    },
+                    config.connector().audio_playback_mode(),
                     "connector audio playback must follow the Connect request"
                 );
                 assert_eq!(

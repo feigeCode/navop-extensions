@@ -1,6 +1,6 @@
 [package]
 name = "navop-rdp-helper"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 publish = false
 
@@ -19,14 +19,14 @@ anyhow = "1"
 # offer TLS 1.0. This direct dependency constrains IronRDP's transitive native-tls
 # dependency without changing its backend.
 native-tls = { version = "=0.2.14", optional = true }
-ironrdp = { git = "https://github.com/feigeCode/IronRDP", rev = "08587ebf8639c8737fda26bbc4660ad326d8e7ea", features = [
+ironrdp = { git = "https://github.com/feigeCode/IronRDP", rev = "df3ee8fee2d08a891f4dbf3f9e79fbb6672a51af", features = [
     "connector",
     "cliprdr",
     "graphics",
     "input",
     "pdu",
 ] }
-ironrdp-client = { git = "https://github.com/feigeCode/IronRDP", rev = "08587ebf8639c8737fda26bbc4660ad326d8e7ea", default-features = false, features = [
+ironrdp-client = { git = "https://github.com/feigeCode/IronRDP", rev = "df3ee8fee2d08a891f4dbf3f9e79fbb6672a51af", default-features = false, features = [
     "clipboard",
 ] }
 semver = "1"

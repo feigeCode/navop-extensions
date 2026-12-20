@@ -143,6 +143,108 @@ fn remote_directory_download_streams_files_and_emits_staged_top_level_path() {
         b"main".to_vec(),
         std::fs::read(top.join("src").join("main.rs")).expect("staged file")
     );
+    assert!(matches!(
+        input_rx.try_recv(),
+        Err(mpsc::error::TryRecvError::Empty)
+    ));
+}
+
+#[test]
+fn completed_remote_download_releases_its_clipboard_lock() {
+    let (input_tx, mut input_rx) = HelperInputSender::test_channel();
+    let (output_tx, output_rx) = output_mailbox();
+    let staging_parent = tempfile::tempdir().expect("staging parent");
+    let staging_root = staging_parent.path().join("navop-rdp-clipboard");
+    let (_controller, factory) = text_clipboard_at(input_tx, output_tx, staging_root);
+    let mut backend = factory.build_cliprdr_backend();
+
+    backend.on_remote_copy(&[remote_file_format()]);
+    assert_initiate_file_paste(&mut input_rx);
+    backend.on_remote_file_list(&[file_descriptor("remote.txt", None, 4)], Some(7));
+
+    let size_request = next_file_request(&mut input_rx);
+    backend.on_file_contents_response(FileContentsResponse::new_size_response(
+        size_request.stream_id,
+        4,
+    ));
+    let range_request = next_file_request(&mut input_rx);
+    backend.on_file_contents_response(FileContentsResponse::new_data_response(
+        range_request.stream_id,
+        b"data".as_slice(),
+    ));
+
+    match output_rx.recv().expect("clipboard ready event") {
+        HelperEvent::ClipboardFilesReady { transfer_id, paths } => {
+            assert_eq!(FIRST_REMOTE_TRANSFER_ID, transfer_id);
+            assert_eq!(1, paths.len());
+        }
+        other => panic!("expected clipboard ready event, got {other:?}"),
+    }
+    assert_unlock_clipboard(&mut input_rx, 7);
+}
+
+#[test]
+fn failed_remote_download_releases_its_clipboard_lock() {
+    let (input_tx, mut input_rx) = HelperInputSender::test_channel();
+    let (output_tx, output_rx) = output_mailbox();
+    let staging_parent = tempfile::tempdir().expect("staging parent");
+    let staging_root = staging_parent.path().join("navop-rdp-clipboard");
+    let (_controller, factory) = text_clipboard_at(input_tx, output_tx, staging_root);
+    let mut backend = factory.build_cliprdr_backend();
+
+    backend.on_remote_copy(&[remote_file_format()]);
+    assert_initiate_file_paste(&mut input_rx);
+    backend.on_remote_file_list(&[file_descriptor("remote.txt", None, 4)], Some(9));
+    let size_request = next_file_request(&mut input_rx);
+
+    backend.on_file_contents_response(FileContentsResponse::new_error(size_request.stream_id));
+
+    match output_rx.recv().expect("clipboard failure event") {
+        HelperEvent::ClipboardTransferFailed { transfer_id, .. } => {
+            assert_eq!(FIRST_REMOTE_TRANSFER_ID, transfer_id);
+        }
+        other => panic!("expected clipboard failure event, got {other:?}"),
+    }
+    assert_unlock_clipboard(&mut input_rx, 9);
+}
+
+#[test]
+fn cancelling_a_remote_download_releases_its_clipboard_lock() {
+    let (input_tx, mut input_rx) = HelperInputSender::test_channel();
+    let (output_tx, _output_rx) = output_mailbox();
+    let staging_parent = tempfile::tempdir().expect("staging parent");
+    let staging_root = staging_parent.path().join("navop-rdp-clipboard");
+    let (controller, factory) = text_clipboard_at(input_tx, output_tx, staging_root);
+    let mut backend = factory.build_cliprdr_backend();
+
+    backend.on_remote_copy(&[remote_file_format()]);
+    assert_initiate_file_paste(&mut input_rx);
+    backend.on_remote_file_list(&[file_descriptor("remote.txt", None, 4)], Some(11));
+    let _size_request = next_file_request(&mut input_rx);
+
+    assert!(controller.cancel_transfer(FIRST_REMOTE_TRANSFER_ID));
+    assert_unlock_clipboard(&mut input_rx, 11);
+}
+
+#[test]
+fn cancelling_before_the_file_list_releases_its_lock_when_the_id_arrives() {
+    let (input_tx, mut input_rx) = HelperInputSender::test_channel();
+    let (output_tx, _output_rx) = output_mailbox();
+    let staging_parent = tempfile::tempdir().expect("staging parent");
+    let staging_root = staging_parent.path().join("navop-rdp-clipboard");
+    let (controller, factory) = text_clipboard_at(input_tx, output_tx, staging_root);
+    let mut backend = factory.build_cliprdr_backend();
+
+    backend.on_remote_copy(&[remote_file_format()]);
+    assert_initiate_file_paste(&mut input_rx);
+    assert!(controller.cancel_transfer(FIRST_REMOTE_TRANSFER_ID));
+    assert!(matches!(
+        input_rx.try_recv(),
+        Err(mpsc::error::TryRecvError::Empty)
+    ));
+
+    backend.on_remote_file_list(&[file_descriptor("remote.txt", None, 4)], Some(13));
+    assert_unlock_clipboard(&mut input_rx, 13);
 }
 
 #[test]
@@ -156,7 +258,10 @@ fn invalid_remote_hierarchy_fails_without_leaving_partial_staging() {
     backend.on_remote_copy(&[remote_file_format()]);
     assert_initiate_file_paste(&mut input_rx);
 
-    backend.on_remote_file_list(&[file_descriptor("escape.txt", Some("missing"), 1)], None);
+    backend.on_remote_file_list(
+        &[file_descriptor("escape.txt", Some("missing"), 1)],
+        Some(9),
+    );
 
     match output_rx.recv().expect("clipboard failure event") {
         HelperEvent::ClipboardTransferFailed { transfer_id, .. } => {
@@ -164,6 +269,7 @@ fn invalid_remote_hierarchy_fails_without_leaving_partial_staging() {
         }
         other => panic!("expected clipboard failure event, got {other:?}"),
     }
+    assert_unlock_clipboard(&mut input_rx, 9);
     assert!(
         !staging_root.exists()
             || std::fs::read_dir(staging_root)
@@ -262,6 +368,15 @@ fn assert_initiate_file_paste(input_rx: &mut mpsc::UnboundedReceiver<RdpInputEve
             assert_eq!(ClipboardFormatId::new(0xC001), format);
         }
         other => panic!("expected file paste request, got {other:?}"),
+    }
+}
+
+fn assert_unlock_clipboard(input_rx: &mut mpsc::UnboundedReceiver<RdpInputEvent>, expected: u32) {
+    match input_rx.try_recv().expect("clipboard unlock message") {
+        RdpInputEvent::Clipboard(ClipboardMessage::SendUnlockClipboard { clip_data_id }) => {
+            assert_eq!(expected, clip_data_id);
+        }
+        other => panic!("expected clipboard unlock, got {other:?}"),
     }
 }
 
