@@ -4761,6 +4761,8 @@ test("release workflow keeps extension releases scoped to current extension", ()
   assert.match(workflow, /scripts\/verify-acp-agent-package\.sh/);
   assert.match(workflow, /scripts\/package-composite-extension\.sh/);
   assert.match(workflow, /scripts\/verify-composite-package\.sh/);
+  assert.match(workflow, /"\$\{NSH_BIN\}" build "\$\{UI_DIR\}" --out "\$\{UI_DIR\}\/dist"/);
+  assert.doesNotMatch(workflow, /build "\$\{UI_DIR\}" --out dist/);
   assert.match(workflow, /scripts\/package-language-extension\.sh/);
   assert.match(workflow, /scripts\/verify-language-package\.sh/);
   assert.match(workflow, /wasm32-wasip2/);

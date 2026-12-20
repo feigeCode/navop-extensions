@@ -221,7 +221,7 @@ jobs:
             tar -xzf "${NSH_TOOLCHAIN}/${NSH_ARCHIVE}" -C "${NSH_TOOLCHAIN}"
             NSH_BIN="${NSH_TOOLCHAIN}/nsh/bin/nsh"
           fi
-          "${NSH_BIN}" build "${UI_DIR}" --out dist
+          "${NSH_BIN}" build "${UI_DIR}" --out "${UI_DIR}/dist"
       - name: Package
         shell: bash
         run: |
