@@ -11,12 +11,16 @@ export function CodeEditor(props: {
   readOnly?: boolean;
   softWrap?: boolean;
   fontSize?: number;
+  height?: number;
+  maxHeight?: number;
 }) {
   return (
     <View
       style={{
         flex: 1,
         minHeight: 0,
+        ...(props.height === undefined ? {} : { height: props.height }),
+        ...(props.maxHeight === undefined ? {} : { maxHeight: props.maxHeight }),
         overflow: "hidden",
         borderRadius: r.control,
         borderWidth: 1,

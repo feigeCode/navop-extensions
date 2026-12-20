@@ -608,8 +608,8 @@
       "id": "com.navop.api-client",
       "kind": "composite",
       "name": "接口调试",
-      "version": "0.2.0",
-      "release_tag": "api-client-v0.2.0",
+      "version": "0.2.1",
+      "release_tag": "api-client-v0.2.1",
       "description": "静态扩展（Static）：Postman 风格 HTTP 接口调试工作台，提供带行号与语法高亮的代码编辑器、参数/请求头/Raw 和表单请求体、Bearer/Basic/API Key 鉴权、变量、超时取消、响应查看、本地历史；支持 Navop/Postman 集合导入导出及 Swagger 2.0/OpenAPI 3.x JSON/YAML 预览导入。 Static Postman-style HTTP workbench with syntax-highlighted code editors, request/auth/body tools, response inspection, local history, Navop/Postman collection import/export and Swagger/OpenAPI JSON/YAML preview import.",
       "file_extensions": [],
       "manifest": "api-client/manifest.json"

@@ -109,6 +109,13 @@ test("Postman 导入页面将集合写入已保存请求", async () => {
   expect(await app.value("id:request-url")).toBe("https://api.test/ping");
 });
 
+test("导入编辑器在小窗口中保留底部操作区", async () => {
+  const app = await open("../../App.tsx", { ...VIEWPORT, width: 900, height: 650 });
+  await app.press("导入 / 导出");
+  await app.type("集合导入 JSON", '{"schema_version":1,"kind":"navop-api-client","requests":[]}');
+  expect(app.shows("导入到已保存请求")).toBe(true);
+});
+
 test("文件选择能力可读取 Postman JSON 并导入", async () => {
   const app = await open("../../App.tsx", VIEWPORT);
   const collection = {

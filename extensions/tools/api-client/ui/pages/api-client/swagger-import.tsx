@@ -161,6 +161,7 @@ export function SwaggerImportPage(props: {
             value={source()}
             language="yaml"
             placeholder="粘贴 Swagger 2.0 或 OpenAPI 3.x JSON / YAML"
+            maxHeight={480}
             onChange={(value) => { source.set(value); fileName.set(""); error.set(null); }}
           />
           {error() !== null ? <Notice message={error() ?? ""} tone="danger" /> : null}
