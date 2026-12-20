@@ -43,8 +43,14 @@ import {
   prependHistory,
   requestDisplayName,
   serialize,
+  normalizeDraft,
 } from "../../lib/storage";
 import { Field, KeyValueEditor, SelectField } from "./controls";
+import { CodeEditor } from "./code-editor";
+import { ImportExportPage } from "./import-export";
+import { SwaggerImportPage } from "./swagger-import";
+
+type WorkspacePage = "workspace" | "import-export" | "swagger";
 
 type SidebarTab = "saved" | "history";
 type RequestTab = "params" | "headers" | "body" | "auth" | "variables";
@@ -144,6 +150,7 @@ export default function ApiClient() {
   const requestError = signal<string | null>(null);
   const notice = signal<string | null>(null);
   const noticeTone = signal<NoticeTone>("neutral");
+  const page = signal<WorkspacePage>("workspace");
   let activeRequest: AbortController | null = null;
   let requestSequence = 0;
 
@@ -255,6 +262,28 @@ export default function ApiClient() {
     } finally {
       saving.set(false);
     }
+  }
+
+  async function importSavedRequests(incoming: SavedRequest[]): Promise<void> {
+    if (incoming.length === 0) throw new Error("没有可导入的请求。");
+    if (savedRequests().length + incoming.length > MAX_SAVED_REQUESTS) {
+      throw new Error(`导入后最多只能有 ${MAX_SAVED_REQUESTS} 个请求，请先删除部分请求。`);
+    }
+    const usedIds = new Set(savedRequests().map((item) => item.id));
+    const imported = incoming.map((item) => {
+      const id = usedIds.has(item.id) ? createId() : item.id;
+      usedIds.add(id);
+      return { id, updatedAt: Date.now(), draft: normalizeDraft(item.draft) };
+    });
+    const next = [...imported, ...savedRequests()];
+    await Storage.setItem(SAVED_REQUESTS_KEY, serialize(next));
+    savedRequests.set(next);
+    loadDraft(imported[0].draft, imported[0].id, null);
+    sidebarTab.set("saved");
+  }
+
+  async function importOpenApiDrafts(drafts: RequestDraft[]): Promise<void> {
+    await importSavedRequests(drafts.map((draft) => ({ id: createId(), updatedAt: Date.now(), draft })));
   }
 
   async function deleteSaved(): Promise<void> {
@@ -501,6 +530,16 @@ export default function ApiClient() {
     );
   }
 
+  function formatRawBody(): void {
+    try {
+      const formatted = JSON.stringify(JSON.parse(draft().rawBody), null, 2);
+      updateDraft({ rawBody: formatted });
+      say("JSON 已格式化。");
+    } catch (failure) {
+      say(`JSON 格式化失败：${errorMessage(failure)}`, "danger");
+    }
+  }
+
   function bodyContent(): JSX.Element {
     return (
       <View style={{ flex: 1, minHeight: 0 }}>
@@ -519,15 +558,17 @@ export default function ApiClient() {
                 }}
                 style={{ width: 130 }}
               />
-              <Text style={t.meta}>{draft().rawLanguage === "json" ? "发送前校验 JSON；自动补充 Content-Type" : "自动补充对应的 Content-Type"}</Text>
+              <Text style={t.meta}>{draft().rawLanguage === "json" ? "语法高亮 · 发送前校验 JSON" : "自动补充对应的 Content-Type"}</Text>
+              <View style={{ flex: 1 }} />
+              {draft().rawLanguage === "json" ? <Button label="格式化 JSON" small disabled={!draft().rawBody.trim()} onPress={formatRawBody} /> : null}
             </Row>
-            <Field
+            <CodeEditor
               label="Raw 请求体编辑器"
-              testID="request-body"
               value={draft().rawBody}
-              multiline
+              language={draft().rawLanguage === "json" ? "json" : draft().rawLanguage === "xml" || draft().rawLanguage === "html" ? "xml" : draft().rawLanguage}
               placeholder={draft().rawLanguage === "json" ? '{\n  "name": "Navop"\n}' : "输入请求体，支持 {{variable}}"}
               onChange={(rawBody) => updateDraft({ rawBody })}
+              softWrap
             />
           </View>
         </If>
@@ -543,6 +584,17 @@ export default function ApiClient() {
         </If>
       </View>
     );
+  }
+
+  function requestTabOptions() {
+    const current = draft();
+    return REQUEST_TAB_OPTIONS.map((option) => {
+      if (option.value === "params") return { ...option, label: current.params.length ? `Params ${current.params.length}` : "Params" };
+      if (option.value === "headers") return { ...option, label: current.headers.length ? `Headers ${current.headers.length}` : "Headers" };
+      if (option.value === "body") return { ...option, label: current.bodyType === "none" ? "Body" : "Body •" };
+      if (option.value === "auth") return { ...option, label: current.auth.type === "none" ? "Auth" : "Auth •" };
+      return { ...option, label: current.variables.length ? `变量 ${current.variables.length}` : "变量" };
+    });
   }
 
   function responseContent(): JSX.Element {
@@ -599,12 +651,12 @@ export default function ApiClient() {
           <View style={{ flex: 1 }} />
           <Text style={t.meta}>{`${current.rawBody.length} 字符`}</Text>
         </Row>
-        <Field
+        <CodeEditor
           label="响应正文"
-          testID="response-body"
           value={bodyMode() === "raw" ? current.rawBody : current.body}
-          multiline
-          readonly
+          language={current.isJson ? "json" : "text"}
+          readOnly
+          softWrap
           onChange={() => {}}
         />
       </View>
@@ -626,16 +678,27 @@ export default function ApiClient() {
         <Loading label="正在读取已保存请求…" />
       ) : loadError() !== null ? (
         <LoadError message={loadError() ?? ""} onRetry={() => void init()} />
+      ) : page() === "import-export" ? (
+        <ImportExportPage savedRequests={savedRequests()} onImport={importSavedRequests} onClose={() => page.set("workspace")} />
+      ) : page() === "swagger" ? (
+        <SwaggerImportPage onImport={importOpenApiDrafts} onClose={() => page.set("workspace")} />
       ) : (
     <View style={{ flex: 1, minHeight: 0, minWidth: 0, backgroundColor: c.bg(), flexDirection: "row" }}>
-      <View style={{ width: 250, flexShrink: 0, backgroundColor: c.sidebar(), borderRightWidth: 1, borderRightColor: c.sidebarLine() }}>
-        <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 9, gap: 9, flexShrink: 0 }}>
-          <Row>
-            <View style={{ flex: 1 }}>
+      <View style={{ width: 272, flexShrink: 0, backgroundColor: c.sidebar(), borderRightWidth: 1, borderRightColor: c.sidebarLine() }}>
+        <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 9, flexShrink: 0 }}>
+          <Row gap={9}>
+            <View style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 10, backgroundColor: c.accent(), alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontSize: 11, fontWeight: "700", color: c.accentText() }}>API</Text>
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ ...t.h1, fontSize: 16 }}>接口调试</Text>
-              <Text style={t.meta}>HTTP / HTTPS · 本机存储</Text>
+              <Text style={t.meta}>API Workbench · 本地工作区</Text>
             </View>
             <Button label="新建请求" small tone="primary" onPress={newRequest} />
+          </Row>
+          <Row gap={6} wrap>
+            <Button label="导入 / 导出" small onPress={() => page.set("import-export")} />
+            <Button label="Swagger / OpenAPI" small onPress={() => page.set("swagger")} />
           </Row>
           <Row>
             <Segmented
@@ -647,7 +710,7 @@ export default function ApiClient() {
             <View style={{ flex: 1 }} />
             {sidebarTab() === "history" && history().length > 0 ? <Button label="清空历史" small onPress={() => void clearHistory()} /> : null}
           </Row>
-          <SearchField value={filter()} onChange={filter.set} placeholder="筛选请求或历史" width={224} />
+          <SearchField value={filter()} onChange={filter.set} placeholder="筛选请求或历史" width={248} />
         </View>
         {sidebarContent()}
         <View style={{ padding: 10, borderTopWidth: 1, borderTopColor: c.sidebarLine(), flexShrink: 0 }}>
@@ -656,7 +719,7 @@ export default function ApiClient() {
       </View>
 
       <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-        <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 9, gap: 8, flexShrink: 0 }}>
+        <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 11, gap: 8, flexShrink: 0, backgroundColor: c.panel(), borderBottomWidth: 1, borderBottomColor: c.line() }}>
           <Row gap={8}>
             <Field
               label="请求名称"
@@ -675,6 +738,7 @@ export default function ApiClient() {
               label="请求方法"
               value={draft().method}
               options={METHOD_OPTIONS}
+              color={methodColor(draft().method)}
               onChange={(value) => {
                 if ((HTTP_METHODS as readonly string[]).includes(value)) updateDraft({ method: value as HttpMethod });
               }}
@@ -700,9 +764,9 @@ export default function ApiClient() {
           </Row>
         </View>
 
-        <View style={{ height: 216, flexShrink: 0, borderTopWidth: 1, borderTopColor: c.line(), borderBottomWidth: 1, borderBottomColor: c.line() }}>
+        <View style={{ height: 252, flexShrink: 0, borderBottomWidth: 1, borderBottomColor: c.line() }}>
           <View style={{ paddingHorizontal: 12, paddingVertical: 8, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Segmented options={REQUEST_TAB_OPTIONS} value={requestTab()} onChange={requestTab.set} size="small" />
+            <Segmented options={requestTabOptions()} value={requestTab()} onChange={requestTab.set} size="small" />
             <View style={{ flex: 1 }} />
             {requestTab() === "body" ? (
               <Segmented
@@ -748,11 +812,12 @@ export default function ApiClient() {
         ) : null}
 
         <View style={{ flex: 1, minHeight: 180 }}>
-          <View style={{ paddingHorizontal: 14, paddingTop: 9, paddingBottom: 7, gap: 6, flexShrink: 0 }}>
+          <View style={{ paddingHorizontal: 14, paddingTop: 9, paddingBottom: 7, gap: 6, flexShrink: 0, backgroundColor: c.panel(), borderBottomWidth: 1, borderBottomColor: c.line() }}>
             <Row gap={8}>
               <Text style={t.h2}>响应</Text>
               {response() !== null ? <Badge text={`${response()?.status} ${response()?.statusText ?? ""}`.trim()} tone={statusTone(response()?.status ?? 0)} /> : null}
-              {response() !== null ? <Text style={t.meta}>{`${elapsed(response()?.timeMs ?? 0)} · ${humanBytes(response()?.size ?? 0)}`}</Text> : null}
+              {response() !== null ? <Text style={{ ...t.mono, color: c.muted() }}>{elapsed(response()?.timeMs ?? 0)}</Text> : null}
+              {response() !== null ? <Badge text={humanBytes(response()?.size ?? 0)} /> : null}
               {sending() ? <Text style={t.meta}>请求中</Text> : null}
               <View style={{ flex: 1 }} />
               <Segmented options={RESPONSE_TAB_OPTIONS} value={responseTab()} onChange={responseTab.set} size="small" />

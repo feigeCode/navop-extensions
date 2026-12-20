@@ -66,6 +66,7 @@ export function SelectField(props: {
   value: string;
   options: SelectOption[];
   onChange: (value: string) => void;
+  color?: string;
   style?: ViewStyle;
 }) {
   return (
@@ -101,7 +102,7 @@ export function SelectField(props: {
             gap: 6,
           }}
         >
-          <Text style={{ ...t.body, numberOfLines: 1, flex: 1, minWidth: 0 }}>
+          <Text style={{ ...t.body, numberOfLines: 1, color: props.color ?? c.text(), flex: 1, minWidth: 0 }}>
             {props.options.find((option) => option.value === props.value)?.title ?? props.value}
           </Text>
           <Text style={{ ...t.meta, flexShrink: 0 }}>▾</Text>
@@ -126,7 +127,7 @@ export function KeyValueEditor(props: {
   return (
     <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 12, paddingTop: 8, gap: 6 }}>
       <Row style={{ flexShrink: 0 }}>
-        <Text style={t.meta}>{`${props.rows.length} 项；停用的行不会发送`}</Text>
+        <Text style={t.meta}>{`${props.rows.length} 项 · ${props.rows.filter((row) => row.enabled).length} 启用`}</Text>
         <View style={{ flex: 1 }} />
         <Button
           label={`添加${props.noun}`}
@@ -134,6 +135,14 @@ export function KeyValueEditor(props: {
           onPress={() => props.onChange((rows) => [...rows, keyValue()])}
         />
       </Row>
+      <If when={props.rows.length > 0}>
+        <Row gap={6} style={{ paddingHorizontal: 4, flexShrink: 0 }}>
+          <View style={{ width: 24, flexShrink: 0 }} />
+          <Text style={{ ...t.label, flex: 1 }}>KEY</Text>
+          <Text style={{ ...t.label, flex: 1.4 }}>VALUE</Text>
+          <View style={{ width: 26, flexShrink: 0 }} />
+        </Row>
+      </If>
       <If
         when={props.rows.length > 0}
         else={<Empty title={`没有${props.noun}`} hint={props.hint} />}
@@ -142,7 +151,7 @@ export function KeyValueEditor(props: {
           <View style={{ gap: 5, paddingBottom: 10 }}>
             <Each of={props.rows} key={(row) => row.id}>
               {(row, index) => (
-                <Row gap={6} style={{ flexShrink: 0 }}>
+                <Row gap={6} style={{ flexShrink: 0, paddingHorizontal: 4, paddingVertical: 3, borderRadius: r.control, backgroundColor: index() % 2 === 1 ? c.hover() : "transparent" }}>
                   <Checkbox
                     checked={row().enabled}
                     accessibilityLabel={`启用${props.noun} ${index() + 1}`}

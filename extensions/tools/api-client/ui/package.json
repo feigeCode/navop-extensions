@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Postman 风格接口调试扩展的 nsh app。",
   "dependencies": {
-    "@navop/extension-kit": "*"
+    "@navop/extension-kit": "*",
+    "yaml": "^2.9.1"
   }
 }

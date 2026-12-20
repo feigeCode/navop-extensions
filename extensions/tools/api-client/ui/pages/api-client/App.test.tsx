@@ -54,9 +54,9 @@ test("发送完整请求并查看美化响应、Headers 和历史", async () => 
   });
   await app.press("打开请求 创建用户");
   await app.press("发送请求");
-  await app.waitFor("id:response-body");
+  await app.waitUntil(() => app.texts().some((text) => text.includes('"ok": true')));
 
-  expect(await app.value("id:response-body")).toContain('"ok": true');
+  expect(app.texts().some((text) => text.includes('"ok": true'))).toBe(true);
   expect(app.requests()).toHaveLength(1);
   const sent = app.requests()[0];
   expect(sent.method).toBe("POST");
@@ -83,12 +83,67 @@ test("Raw 请求体和 Bearer 鉴权可以连续编辑并保存", async () => {
   await app.type("id:auth-token", "abc123");
   await app.press("请求体页签");
   await app.press("Raw 请求体");
-  await app.type("id:request-body", '{"ok":true}');
+  await app.type("Raw 请求体编辑器", '{"ok":true}');
   await app.press("保存请求");
   await app.waitFor("text:请求已保存到左侧列表。");
   const saved = JSON.parse(app.storage()[SAVED_REQUESTS_KEY] ?? "[]") as SavedRequest[];
   expect(saved[0].draft.auth.token).toBe("abc123");
   expect(saved[0].draft.rawBody).toBe('{"ok":true}');
+});
+
+test("Postman 导入页面将集合写入已保存请求", async () => {
+  const app = await open("../../App.tsx", VIEWPORT);
+  await app.press("导入 / 导出");
+  const collection = {
+    info: { name: "示例集合", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+    item: [{ name: "Ping", request: { method: "GET", url: "https://api.test/ping" } }],
+  };
+  await app.type("集合导入 JSON", JSON.stringify(collection));
+  await app.press("导入到已保存请求");
+  await app.waitFor("text:/已导入 1 个请求/");
+  const saved = JSON.parse(app.storage()[SAVED_REQUESTS_KEY] ?? "[]") as SavedRequest[];
+  expect(saved).toHaveLength(1);
+  expect(saved[0].draft.name).toBe("Ping");
+  await app.press("返回工作台");
+  await app.press("打开请求 Ping");
+  expect(await app.value("id:request-url")).toBe("https://api.test/ping");
+});
+
+test("文件选择能力可读取 Postman JSON 并导入", async () => {
+  const app = await open("../../App.tsx", VIEWPORT);
+  const collection = {
+    info: { name: "文件集合", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+    item: [{ name: "文件请求", request: { method: "GET", url: "https://api.test/from-file" } }],
+  };
+  app.onPick(() => [{ name: "postman.json", type: "application/json", data: new TextEncoder().encode(JSON.stringify(collection)) }]);
+  await app.press("导入 / 导出");
+  await app.press("选择 JSON 文件");
+  await app.waitFor("text:/已读取 postman.json/");
+  expect(app.picks()[0].kind).toBe("files");
+  expect(app.picks()[0].filters[0].extensions).toEqual(["json"]);
+  await app.press("导入到已保存请求");
+  const saved = JSON.parse(app.storage()[SAVED_REQUESTS_KEY] ?? "[]") as SavedRequest[];
+  expect(saved[0].draft.name).toBe("文件请求");
+});
+
+test("Swagger 独立页面支持粘贴文档、预览和选择导入", async () => {
+  const app = await open("../../App.tsx", VIEWPORT);
+  await app.press("Swagger / OpenAPI");
+  const document = {
+    openapi: "3.0.0",
+    info: { title: "接口调试 API" },
+    servers: [{ url: "https://api.test/v1" }],
+    paths: { "/users": { get: { summary: "用户列表" } } },
+  };
+  await app.type("Swagger OpenAPI 文档", JSON.stringify(document));
+  await app.press("解析并预览");
+  await app.waitUntil(() => app.texts().includes("接口调试 API"));
+  await app.press("导入所选 1 个接口");
+  const saved = JSON.parse(app.storage()[SAVED_REQUESTS_KEY] ?? "[]") as SavedRequest[];
+  expect(saved).toHaveLength(1);
+  expect(saved[0].draft.name).toBe("用户列表");
+  expect(saved[0].draft.variables.find((row) => row.key === "baseUrl")?.value).toBe("https://api.test/v1");
+  expect(app.texts()).toContain("接口调试");
 });
 
 test("传输错误就近展示且写入历史", async () => {

@@ -1,11 +1,12 @@
 {
   "name": "接口调试",
   "id": "com.navop.api-client",
-  "version": "0.1.1",
-  "build": 2,
+  "version": "0.2.0",
+  "build": 3,
   "capabilities": {
     "host": true,
     "clipboard": true,
+    "picker": true,
     "network": {
       "hosts": ["*"]
     },
