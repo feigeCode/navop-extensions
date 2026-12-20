@@ -1,6 +1,6 @@
 # 接口调试
 
-Navop 的 Postman 风格 HTTP 调试扩展，使用 nsh 静态 `shellApp` 和原生 `fetch`，不需要 sidecar。
+Navop 的 Postman 风格 HTTP 调试扩展，使用 nsh 静态 `shellApp` 和系统 `curl`，不需要额外 sidecar。
 
 ## 功能
 
@@ -15,7 +15,7 @@ Navop 的 Postman 风格 HTTP 调试扩展，使用 nsh 静态 `shellApp` 和原
 
 - 点击“保存”会保存完整请求草稿，包括鉴权字段；这些值以本机扩展 Storage 明文保存，不要保存生产密钥。
 - 历史只保存方法、原始 URL、状态、耗时、大小和错误，不保存请求头、请求体或鉴权配置；URL 本身可能包含敏感参数。
-- 请求声明 `net:http:*:*` 高风险网络权限。宿主按此权限派生 nsh HTTP 能力，不授予原始 socket 或文件系统权限。
+- 请求声明 `spawn:/usr/bin/curl` 进程权限，通过系统 PATH 中的 curl 发送 HTTP/HTTPS 请求；不授予原始 socket 或文件系统权限。
 
 ## 边界
 

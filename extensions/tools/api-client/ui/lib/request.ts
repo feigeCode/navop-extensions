@@ -9,8 +9,8 @@ import {
   type ResponseHeader,
   type ResponseSnapshot,
 } from "./model";
-
-const MAX_RENDERED_BODY_CHARS = 1_000_000;
+import { executeCurlRequest } from "./curl";
+import { createResponseSnapshot } from "./response";
 
 export type PreparedRequest = {
   method: string;
@@ -175,35 +175,24 @@ export async function executeRequest(
       cache: "no-store",
     });
     const bytes = Buffer.from(await response.arrayBuffer());
-    const decoded = bytes.toString("utf8");
-    const truncated = decoded.length > MAX_RENDERED_BODY_CHARS;
-    const rawBody = truncated ? decoded.slice(0, MAX_RENDERED_BODY_CHARS) : decoded;
     const contentType = response.headers.get("content-type") ?? "";
-    const isJson = contentType.toLowerCase().includes("json");
-    let body = rawBody;
-    if (isJson && !truncated && rawBody.trim()) {
-      try {
-        body = JSON.stringify(JSON.parse(rawBody), null, 2);
-      } catch {
-        // 非合法 JSON 仍按原文显示，传输本身已经成功。
-      }
-    }
-    return {
+    return createResponseSnapshot({
       status: response.status,
       statusText: response.statusText,
-      timeMs: Math.max(0, Math.round(performance.now() - started)),
+      timeMs: performance.now() - started,
       size: bytes.byteLength,
       url: response.url || prepared.url,
       headers: responseHeaders(response),
       cookies: response.headers.getSetCookie(),
-      rawBody,
-      body,
-      isJson,
-      truncated,
-    };
+      rawBody: bytes.toString("utf8"),
+      contentType,
+    });
   } catch (error) {
     if (timedOut) throw new Error(`请求超过 ${Math.round(draft.timeoutMs / 1000)} 秒，已自动取消。`);
     if (signal?.aborted) throw new Error("请求已取消。");
+    if ((error as { code?: unknown } | null)?.code === "ERR_ACCESS_DENIED") {
+      return await executeCurlRequest(prepared, { timeoutMs: draft.timeoutMs, signal: controller.signal });
+    }
     throw new Error(`请求失败：${errorMessage(error)}`);
   } finally {
     clearTimeout(timeout);

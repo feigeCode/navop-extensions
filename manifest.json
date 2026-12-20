@@ -608,8 +608,8 @@
       "id": "com.navop.api-client",
       "kind": "composite",
       "name": "接口调试",
-      "version": "0.1.0",
-      "release_tag": "api-client-v0.1.0",
+      "version": "0.1.1",
+      "release_tag": "api-client-v0.1.1",
       "description": "静态扩展（Static）：Postman 风格 HTTP 接口调试工具，支持请求参数、请求头、Raw/表单请求体、Bearer/Basic/API Key 鉴权、变量替换、超时与取消、响应正文/响应头/Cookies、已保存请求和本地历史。 Static Postman-style HTTP client with params, headers, raw/form bodies, Bearer/Basic/API Key auth, variables, timeout/cancellation, response inspection, saved requests and local history.",
       "file_extensions": [],
       "manifest": "api-client/manifest.json"
