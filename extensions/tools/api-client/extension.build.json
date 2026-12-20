@@ -1,0 +1,13 @@
+{
+  "id": "api-client",
+  "kind": "composite",
+  "language": "static",
+  "package": "api-client",
+  "path": "extensions/tools/api-client",
+  "targets": [
+    "universal"
+  ],
+  "releaseTagPrefix": "api-client-v",
+  "r2Prefix": "extensions/api-client",
+  "published": true
+}

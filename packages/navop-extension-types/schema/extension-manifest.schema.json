@@ -115,7 +115,7 @@
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^(spawn:.*|net:(tcp|udp):.*|net:unix:.*|secrets:(read|write):.*|shell:exec|fs:.*|process:.*|clipboard:.*|storage:.*|db:connections:list|db:(metadata|read|write|schema|admin):[^:/\\\\]+|db:editor:(read|write)|db:results:read|ui:(progress|notify|refresh_tree)|notifications:show|host:(ssh_tunnel|open_browser|clipboard:(read|write)))$"
+        "pattern": "^(spawn:.*|net:(tcp|udp|http):.*|net:unix:.*|secrets:(read|write):.*|shell:exec|fs:.*|process:.*|clipboard:.*|storage:.*|db:connections:list|db:(metadata|read|write|schema|admin):[^:/\\\\]+|db:editor:(read|write)|db:results:read|ui:(progress|notify|refresh_tree)|notifications:show|host:(ssh_tunnel|open_browser|clipboard:(read|write)))$"
       },
       "description": "数据库结构只读使用 db:metadata:<连接|*>，编辑器使用 db:editor:read/write，查询结果使用 db:results:read。"
     },

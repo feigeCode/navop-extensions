@@ -603,6 +603,16 @@
       "description": "静态扩展（Static）：活动监视器展示本机 CPU、内存、磁盘、网络与进程曲线，采样自 top、vm_stat、iostat、df、netstat，支持按进程过滤、排序与结束进程；所有数据只在本机采集，不上传。 Static extension showing local CPU, memory, disk, network and process charts sampled from native diagnostics, with filtering, sorting and confirmed process termination.",
       "file_extensions": [],
       "manifest": "system-monitor/manifest.json"
+    },
+    {
+      "id": "com.navop.api-client",
+      "kind": "composite",
+      "name": "接口调试",
+      "version": "0.1.0",
+      "release_tag": "api-client-v0.1.0",
+      "description": "静态扩展（Static）：Postman 风格 HTTP 接口调试工具，支持请求参数、请求头、Raw/表单请求体、Bearer/Basic/API Key 鉴权、变量替换、超时与取消、响应正文/响应头/Cookies、已保存请求和本地历史。 Static Postman-style HTTP client with params, headers, raw/form bodies, Bearer/Basic/API Key auth, variables, timeout/cancellation, response inspection, saved requests and local history.",
+      "file_extensions": [],
+      "manifest": "api-client/manifest.json"
     }
   ]
 }

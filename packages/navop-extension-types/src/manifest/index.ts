@@ -26,7 +26,7 @@ export interface NavopExtensionManifest {
   api?: ApiVersions;
   /** 激活事件，如 `onConnection:my-resource`。 */
   activation?: string[];
-  /** 权限声明，如 `spawn:./bin/provider`、`net:tcp:*:9200`、`secrets:read:self.*`、`shell:exec`。 */
+  /** 权限声明，如 `spawn:./bin/provider`、`net:tcp:*:9200`、`net:http:*:*`、`secrets:read:self.*`、`shell:exec`。 */
   permissions?: string[];
   runtime?: RuntimeSection;
   contributes?: ContributesManifest;

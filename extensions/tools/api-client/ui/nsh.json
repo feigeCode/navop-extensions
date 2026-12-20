@@ -1,0 +1,13 @@
+{
+  "name": "接口调试",
+  "id": "com.navop.api-client",
+  "version": "0.1.0",
+  "build": 1,
+  "capabilities": {
+    "host": true,
+    "clipboard": true,
+    "network": {
+      "hosts": ["*"]
+    }
+  }
+}
