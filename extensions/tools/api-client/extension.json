@@ -2,10 +2,10 @@
   "schema_version": 1,
   "id": "com.navop.api-client",
   "name": "接口调试",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "Navop",
   "license": "Apache-2.0",
-  "description": "静态扩展（Static）：Postman 风格 HTTP 接口调试工作台，提供带行号与语法高亮的代码编辑器、参数/请求头/Raw 和表单请求体、Bearer/Basic/API Key 鉴权、变量、超时取消、响应查看、本地历史；支持 Navop/Postman 集合导入导出及 Swagger 2.0/OpenAPI 3.x JSON/YAML 预览导入。 Static Postman-style HTTP workbench with syntax-highlighted code editors, request/auth/body tools, response inspection, local history, Navop/Postman collection import/export and Swagger/OpenAPI JSON/YAML preview import.",
+  "description": "静态扩展（Static）：Postman 风格 HTTP 接口调试工作台，提供带行号与语法高亮的代码编辑器、参数/请求头/Raw 和表单请求体、Bearer/Basic/API Key 鉴权、变量、超时取消、响应查看、本地历史；支持文件附件上传和响应文件下载；支持 Navop/Postman 集合导入导出及 Swagger 2.0/OpenAPI 3.x JSON/YAML 预览导入。 Static Postman-style HTTP workbench with syntax-highlighted code editors, request/auth/body tools, response inspection, local history, file attachments and response downloads, Navop/Postman collection import/export and Swagger/OpenAPI JSON/YAML preview import.",
   "categories": [
     "developer-tools"
   ],
@@ -27,7 +27,10 @@
   "permissions": [
     "shell:exec",
     "spawn:/usr/bin/curl",
-    "fs:read:${user_pick}"
+    "fs:read:${user_pick}",
+    "fs:read:${pluginDir}",
+    "fs:write:${pluginDir}",
+    "fs:write:${user_pick}"
   ],
   "contributes": {
     "shellApp": {

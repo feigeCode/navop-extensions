@@ -43,6 +43,9 @@ function rows(value: unknown): KeyValue[] {
       key: row.key,
       value: row.value,
       enabled: typeof row.enabled === "boolean" ? row.enabled : true,
+      fieldType: oneOf(row.fieldType, ["text", "file"] as const, "text"),
+      fileName: text(row.fileName),
+      fileSize: typeof row.fileSize === "number" && Number.isFinite(row.fileSize) ? Math.max(0, row.fileSize) : 0,
     }];
   });
 }

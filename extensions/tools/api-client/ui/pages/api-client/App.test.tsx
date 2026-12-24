@@ -167,6 +167,38 @@ test("传输错误就近展示且写入历史", async () => {
   expect(storedHistory[0].error).toContain("offline");
 });
 
+test("附件选择控件保存文件元数据", async () => {
+  const app = await open("../../App.tsx", VIEWPORT);
+  app.onPick(() => [{ name: "hello.txt", type: "text/plain", data: new TextEncoder().encode("hello") }]);
+  await app.press("请求体页签");
+  await app.press("Form data 请求体");
+  await app.press("添加表单字段");
+  await app.type("表单字段名 1", "document");
+  await app.press("字段类型 1");
+  await app.press("文件");
+  await app.press("选择附件 1");
+  await app.waitFor("text:hello.txt");
+  await app.press("保存请求");
+  const saved = JSON.parse(app.storage()[SAVED_REQUESTS_KEY] ?? "[]") as SavedRequest[];
+  expect(saved[0].draft.bodyRows[0].fieldType).toBe("file");
+  expect(saved[0].draft.bodyRows[0].fileName).toBe("hello.txt");
+});
+
+test("响应文件通过保存对话框写入用户选择的位置", async () => {
+  const app = await open("../../App.tsx", {
+    ...VIEWPORT,
+    network: { "GET https://api.test/file": { body: "binary-ok" } },
+  });
+  await app.type("id:request-url", "https://api.test/file");
+  await app.press("发送请求");
+  await app.waitUntil(() => app.texts().some((text) => text.includes("binary-ok")));
+  const path = "/private/var/folders/rg/1d80_yzd1l53c_5rf7_5h5pc0000gn/T/opencode/api-client-download.txt";
+  await app.onPickSavePath(path);
+  await app.press("下载");
+  await app.waitFor("text:/文件已保存到/");
+  expect(app.texts().some((text) => text.includes("api-client-download.txt"))).toBe(true);
+});
+
 test("请求进行时可以取消", async () => {
   const app = await open("../../App.tsx", {
     ...VIEWPORT,

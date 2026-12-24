@@ -77,7 +77,7 @@ export function ImportExportPage(props: {
         <If when={mode() === "import"} else={
           <View style={{ flex: 1, minHeight: 0, gap: 9 }}>
             <Text style={t.body}>导出包含完整请求、请求体、变量和鉴权配置；请妥善保管 JSON 内容。</Text>
-            <CodeEditor label="导出的集合 JSON" value={createBackup(props.savedRequests)} readOnly language="json" maxHeight={480} />
+            <CodeEditor label="导出的集合 JSON" value={createBackup(props.savedRequests)} readOnly language="json" height={360} />
             <Row>
               <Text style={t.meta}>当前没有系统保存对话框接口，可直接复制到 .json 文件。</Text>
               <View style={{ flex: 1 }} />
@@ -104,7 +104,7 @@ export function ImportExportPage(props: {
               value={source()}
               language="json"
               placeholder="粘贴 Navop 备份或 Postman Collection JSON"
-              maxHeight={480}
+              height={360}
               onChange={(value) => { source.set(value); error.set(null); message.set(null); }}
             />
             {error() !== null ? <Notice message={error() ?? ""} tone="danger" /> : null}

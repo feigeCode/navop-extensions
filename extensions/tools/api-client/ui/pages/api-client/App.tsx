@@ -1,4 +1,4 @@
-import { cleanup, Clipboard, effect, Scroll, Storage, Text, View, signal, type JSX } from "nsh";
+import { cleanup, Clipboard, effect, Picker, Scroll, Storage, Text, View, signal, type JSX } from "nsh";
 import { AlertDialog } from "nsh/base";
 import {
   Badge,
@@ -151,6 +151,7 @@ export default function ApiClient() {
   const notice = signal<string | null>(null);
   const noticeTone = signal<NoticeTone>("neutral");
   const page = signal<WorkspacePage>("workspace");
+  const attachments = new Map<string, File>();
   let activeRequest: AbortController | null = null;
   let requestSequence = 0;
 
@@ -168,6 +169,7 @@ export default function ApiClient() {
 
   function loadDraft(next: RequestDraft, savedId: string | null, historyId: string | null): void {
     stopForNavigation();
+    attachments.clear();
     draft.set(cloneDraft(next));
     timeoutText.set(String(next.timeoutMs / 1000));
     selectedSavedId.set(savedId);
@@ -177,6 +179,41 @@ export default function ApiClient() {
     notice.set(null);
     requestTab.set("params");
     responseTab.set("body");
+  }
+
+  async function pickAttachment(row: KeyValue): Promise<void> {
+    try {
+      const picked = await Picker.pickFiles({ multiple: false });
+      const file = picked[0]?.file;
+      if (!file) return;
+      if (file.size > 100 * 1024 * 1024) {
+        say("附件不能超过 100 MB。", "warn");
+        return;
+      }
+      attachments.set(row.id, file);
+      updateRows("bodyRows", (rows) => rows.map((item) => item.id === row.id ? { ...item, fileName: file.name, fileSize: file.size } : item));
+      say(`已选择附件 ${file.name}。`);
+    } catch (failure) {
+      say(`选择附件失败：${errorMessage(failure)}`, "danger");
+    }
+  }
+
+  async function downloadResponse(): Promise<void> {
+    const current = response();
+    if (!current) return;
+    try {
+      const data = current.fileData ?? new TextEncoder().encode(current.rawBody);
+      const contentType = current.headers.find((header) => header.key.toLowerCase() === "content-type")?.value ?? "";
+      const extension = current.isJson ? "json" : contentType.includes("xml") ? "xml" : contentType.includes("html") ? "html" : contentType.includes("pdf") ? "pdf" : contentType.includes("png") ? "png" : "txt";
+      const pathName = new URL(current.url).pathname.split("/").filter(Boolean).at(-1) || `response.${extension}`;
+      const saved = await Picker.saveFile({
+        defaultPath: pathName.includes(".") ? pathName : `${pathName}.${extension}`,
+        data,
+      });
+      if (saved) say(`文件已保存到 ${saved}。`);
+    } catch (failure) {
+      say(`下载文件失败：${errorMessage(failure)}`, "danger");
+    }
   }
 
   function newRequest(): void {
@@ -363,7 +400,7 @@ export default function ApiClient() {
     bodyMode.set("pretty");
     notice.set(null);
     try {
-      const result = await executeRequest(sent, controller.signal);
+      const result = await executeRequest(sent, controller.signal, fetch, attachments);
       if (mine !== requestSequence) return;
       response.set(result);
       await recordHistory(sent, result);
@@ -579,7 +616,8 @@ export default function ApiClient() {
             onChange={(rows) => updateRows("bodyRows", rows)}
             keyPlaceholder="字段名"
             valuePlaceholder="文本值"
-            hint={draft().bodyType === "form-data" ? "当前版本支持 multipart 文本字段。" : "字段会按 application/x-www-form-urlencoded 编码。"}
+            hint={draft().bodyType === "form-data" ? "文本或文件字段；文件通过系统选择器附加。" : "字段会按 application/x-www-form-urlencoded 编码。"}
+        onPickAttachment={(row) => void pickAttachment(row)}
           />
         </If>
       </View>
@@ -822,6 +860,7 @@ export default function ApiClient() {
               <View style={{ flex: 1 }} />
               <Segmented options={RESPONSE_TAB_OPTIONS} value={responseTab()} onChange={responseTab.set} size="small" />
               <Button label="复制" small disabled={responseCopyText().length === 0} onPress={() => void copyText(responseCopyText(), responseTab() === "body" ? "响应正文" : responseTab() === "headers" ? "响应头" : "Cookies")} />
+              <Button label="下载" small disabled={response() === null} onPress={() => void downloadResponse()} />
             </Row>
             {response() !== null ? <Text style={{ ...t.meta, numberOfLines: 1, userSelect: "text" }}>{response()?.url ?? ""}</Text> : null}
           </View>

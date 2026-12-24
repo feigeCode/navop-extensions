@@ -2,6 +2,7 @@ import {
   HTTP_METHODS,
   createDraft,
   createId,
+  keyValue,
   type AuthConfig,
   type BodyType,
   type HttpMethod,
@@ -162,7 +163,7 @@ function parseQueryRows(
   const params: KeyValue[] = [];
   if (queryString) {
     for (const [key, value] of new URLSearchParams(queryString)) {
-      params.push({ id: createId(), key, value, enabled: true });
+      params.push(keyValue(key, value));
     }
   }
   if (queryInput === undefined || queryInput === null) return params;
@@ -189,7 +190,7 @@ function parseQueryRows(
       if (existing.value === value && !enabled) existing.enabled = false;
       return;
     }
-    params.push({ id: createId(), key, value, enabled });
+    params.push({ ...keyValue(key, value), id: createId(), enabled });
   });
   return params;
 }
@@ -206,9 +207,8 @@ function parsePostmanHeaders(value: unknown, label: string, warnings: string[]):
         return;
       }
       rows.push({
+        ...keyValue(line.slice(0, separator).trim(), line.slice(separator + 1).trim()),
         id: createId(),
-        key: line.slice(0, separator).trim(),
-        value: line.slice(separator + 1).trim(),
         enabled: true,
       });
     });
@@ -237,9 +237,8 @@ function parsePostmanHeaders(value: unknown, label: string, warnings: string[]):
       return;
     }
     headers.push({
+      ...keyValue(key, headerValue),
       id: createId(),
-      key,
-      value: headerValue,
       enabled: entry.disabled !== true,
     });
   });
@@ -312,13 +311,15 @@ function parseBodyRows(
           rowValue = entry.src.find((part): part is string => typeof part === "string") ?? "";
         }
       }
-      warnings.push(`${label} 的字段「${entry.key}」是文件类型，无法直接上传，已保留路径文本。`);
+      warnings.push(`${label} 的字段「${entry.key}」是文件类型，已保留路径文本，发送前请重新选择附件。`);
     }
     rows.push({
+      ...keyValue(entry.key, rowValue),
       id: createId(),
-      key: entry.key,
-      value: rowValue,
       enabled: entry.disabled !== true,
+      fieldType: isFile ? "file" : "text",
+      fileName: isFile ? rowValue.split(/[\\/]/).pop() ?? "" : "",
+      fileSize: 0,
     });
   });
   return rows;

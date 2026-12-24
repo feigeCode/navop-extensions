@@ -15,6 +15,9 @@ export type KeyValue = {
   key: string;
   value: string;
   enabled: boolean;
+  fieldType: "text" | "file";
+  fileName: string;
+  fileSize: number;
 };
 
 export type AuthConfig = {
@@ -56,6 +59,9 @@ export type ResponseSnapshot = {
   body: string;
   isJson: boolean;
   truncated: boolean;
+  filePath?: string;
+  fileName?: string;
+  fileData?: Uint8Array;
 };
 
 export type SavedRequest = {
@@ -82,7 +88,7 @@ export function createId(): string {
 }
 
 export function keyValue(key = "", value = ""): KeyValue {
-  return { id: createId(), key, value, enabled: true };
+  return { id: createId(), key, value, enabled: true, fieldType: "text", fileName: "", fileSize: 0 };
 }
 
 export function createDraft(): RequestDraft {

@@ -1,4 +1,5 @@
 import process from "process";
+import { mkdir, readFile, readdir, rmdir, unlink, writeFile } from "fs/promises";
 import type { ResponseHeader } from "./model";
 import { createResponseSnapshot } from "./response";
 import type { PreparedRequest } from "./request";
@@ -28,6 +29,7 @@ export type CurlOptions = {
   timeoutMs: number;
   signal?: AbortSignal;
   spawn?: CurlSpawn;
+  downloadDirectory?: string;
 };
 
 function object(value: unknown): Record<string, unknown> {
@@ -62,7 +64,13 @@ function reason(status: number): string {
   return reasons[status] ?? "";
 }
 
-function curlArguments(prepared: PreparedRequest, token: string, timeoutMs: number): { args: string[]; stdin: string | null } {
+export function curlArguments(
+  prepared: PreparedRequest,
+  token: string,
+  timeoutMs: number,
+  attachmentPaths: string[] = [],
+  downloadPath?: string,
+): { args: string[]; stdin: string | null } {
   const args = [
     "--silent", "--show-error", "--location", "--compressed", "--globoff",
     "--proto", "=http,https", "--proto-redir", "=http,https",
@@ -76,9 +84,15 @@ function curlArguments(prepared: PreparedRequest, token: string, timeoutMs: numb
   let stdin: string | null = null;
   if (prepared.body instanceof FormData) {
     prepared.body.forEach((value, key) => {
-      if (typeof value !== "string") throw new Error("当前版本的 multipart 仅支持文本字段。");
+      if (typeof value !== "string") return;
       // form-string 不会把 @path 当成文件，避免意外读取本机文件。
       args.push("--form-string", `${key}=${value}`);
+    });
+    prepared.attachments.forEach((attachment, index) => {
+      const filePath = attachmentPaths[index];
+      if (!filePath) throw new Error(`附件 ${attachment.key} 尚未准备好。`);
+      const contentType = attachment.file.type || "application/octet-stream";
+      args.push("--form", `${attachment.key}=@${filePath};type=${contentType}`);
     });
   } else if (prepared.body instanceof URLSearchParams) {
     stdin = prepared.body.toString();
@@ -89,8 +103,41 @@ function curlArguments(prepared: PreparedRequest, token: string, timeoutMs: numb
   } else if (prepared.body !== null) {
     throw new Error("curl 传输不支持这种请求体。");
   }
+  if (downloadPath) args.push("--output", downloadPath);
   args.push("--url", prepared.url);
   return { args, stdin };
+}
+
+async function prepareAttachments(prepared: PreparedRequest): Promise<{ directory: string; paths: string[] }> {
+  if (prepared.attachments.length === 0) return { directory: "", paths: [] };
+  const dataDir = process.dataDir;
+  if (!dataDir) throw new Error("当前宿主未提供扩展数据目录，无法上传附件。");
+  const directory = `${dataDir}/uploads/${crypto.randomUUID()}`;
+  await mkdir(directory, { recursive: true });
+  const paths: string[] = [];
+  for (const [index, attachment] of prepared.attachments.entries()) {
+    const safeName = attachment.file.name.replace(/[\\/\0]/g, "_") || `attachment-${index}`;
+    const path = `${directory}/${index}-${safeName}`;
+    await writeFile(path, new Uint8Array(await attachment.file.arrayBuffer()));
+    paths.push(path);
+  }
+  return { directory, paths };
+}
+
+async function responseDownloadPath(directory?: string): Promise<string | undefined> {
+  const root = directory ?? (process.dataDir ? `${process.dataDir}/downloads` : undefined);
+  if (!root) return undefined;
+  await mkdir(root, { recursive: true });
+  return `${root}/${crypto.randomUUID()}.bin`;
+}
+
+async function cleanupUploadDirectory(directory: string): Promise<void> {
+  try {
+    for (const name of await readdir(directory)) await unlink(`${directory}/${name}`);
+    await rmdir(directory);
+  } catch {
+    // 临时目录可能已被宿主清理，忽略清理失败。
+  }
 }
 
 function timeoutMessage(timeoutMs: number): string {
@@ -101,9 +148,12 @@ function timeoutMessage(timeoutMs: number): string {
 export async function executeCurlRequest(prepared: PreparedRequest, options: CurlOptions): Promise<ReturnType<typeof createResponseSnapshot>> {
   if (options.signal?.aborted) throw new Error("请求已取消。");
   const token = `__navop_api_client_${crypto.randomUUID()}__`;
-  const { args, stdin } = curlArguments(prepared, token, options.timeoutMs);
+  const upload = await prepareAttachments(prepared);
+  const downloadPath = await responseDownloadPath(options.downloadDirectory);
+  const { args, stdin } = curlArguments(prepared, token, options.timeoutMs, upload.paths, downloadPath);
   const spawn = options.spawn ?? ((command: string, args: string[], spawnOptions: { stdin: "pipe" | "null"; timeoutMs: number }) => process.spawn(command, args, spawnOptions));
 
+  try {
   return await new Promise((resolve, reject) => {
     let child: CurlChild;
     try {
@@ -117,9 +167,10 @@ export async function executeCurlRequest(prepared: PreparedRequest, options: Cur
     const abort = () => child.kill();
     const cleanup = () => options.signal?.removeEventListener("abort", abort);
     options.signal?.addEventListener("abort", abort, { once: true });
+    if (options.signal?.aborted) abort();
     child.on("stdout", (chunk) => { stdout += chunk; });
     child.on("stderr", (chunk) => { stderr += chunk; });
-    child.on("exit", (result) => {
+    child.on("exit", async (result) => {
       cleanup();
       if (options.signal?.aborted) {
         reject(new Error("请求已取消。"));
@@ -138,12 +189,14 @@ export async function executeCurlRequest(prepared: PreparedRequest, options: Cur
         const metadataMarker = stdout.lastIndexOf(delimiter);
         const headersMarker = metadataMarker < 0 ? -1 : stdout.lastIndexOf(delimiter, metadataMarker - 1);
         if (headersMarker < 0 || metadataMarker < 0) throw new Error("curl 没有返回完整的响应元数据");
-        const rawBody = stdout.slice(0, headersMarker);
+        let rawBody = stdout.slice(0, headersMarker);
         const responseHeaders = headersFrom(JSON.parse(stdout.slice(headersMarker + delimiter.length, metadataMarker)));
         const metadata = object(JSON.parse(stdout.slice(metadataMarker + delimiter.length)));
         const status = number(metadata.response_code);
         const contentType = text(metadata.content_type);
-        resolve(createResponseSnapshot({
+        if (downloadPath) rawBody = Buffer.from(await readFile(downloadPath)).toString("utf8");
+        const fileData = downloadPath ? await readFile(downloadPath) : undefined;
+        const snapshot = createResponseSnapshot({
           status,
           statusText: reason(status),
           timeMs: number(metadata.time_total) * 1000,
@@ -152,7 +205,13 @@ export async function executeCurlRequest(prepared: PreparedRequest, options: Cur
           headers: responseHeaders,
           rawBody,
           contentType,
-        }));
+        });
+        if (downloadPath) {
+          snapshot.filePath = downloadPath;
+          snapshot.fileName = downloadPath.split(/[\\/]/).pop() ?? "response.bin";
+          snapshot.fileData = fileData;
+        }
+        resolve(snapshot);
       } catch (error) {
         reject(new Error(`解析 curl 响应失败：${error instanceof Error ? error.message : String(error)}`));
       }
@@ -162,4 +221,7 @@ export async function executeCurlRequest(prepared: PreparedRequest, options: Cur
       child.end();
     }
   });
+  } finally {
+    if (upload.directory) await cleanupUploadDirectory(upload.directory);
+  }
 }

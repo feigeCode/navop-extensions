@@ -17,6 +17,7 @@ export type PreparedRequest = {
   url: string;
   headers: Array<[string, string]>;
   body: BodyInit | null;
+  attachments: Array<{ key: string; file: File }>;
 };
 
 export function substitute(input: string, variables: KeyValue[]): string {
@@ -97,7 +98,7 @@ function applyAuth(url: URL, headers: Array<[string, string]>, auth: AuthConfig,
   }
 }
 
-function prepareBody(draft: RequestDraft, variables: KeyValue[], headers: Array<[string, string]>): BodyInit | null {
+function prepareBody(draft: RequestDraft, variables: KeyValue[], headers: Array<[string, string]>, attachments: Array<{ key: string; file: File }>): BodyInit | null {
   if (draft.bodyType === "none") return null;
   if (draft.method === "GET" || draft.method === "HEAD") {
     throw new Error(`${draft.method} 请求不能携带请求体，请改用其他方法或将 Body 设为 none。`);
@@ -123,20 +124,34 @@ function prepareBody(draft: RequestDraft, variables: KeyValue[], headers: Array<
     }
     case "form-data": {
       const form = new FormData();
-      for (const [key, value] of resolvedRows(draft.bodyRows, variables)) form.append(key, value);
+      for (const [key, value] of resolvedRows(draft.bodyRows.filter((row) => row.fieldType !== "file"), variables)) form.append(key, value);
+      for (const { key, file } of attachments) form.append(key, file, file.name);
       return form;
     }
   }
 }
 
-export function prepareRequest(draft: RequestDraft): PreparedRequest {
+function resolvedFiles(draft: RequestDraft, variables: KeyValue[], attachments: ReadonlyMap<string, File>): Array<{ key: string; file: File }> {
+  if (draft.bodyType !== "form-data") return [];
+  return draft.bodyRows
+    .filter((row) => row.enabled && row.fieldType === "file" && row.key.trim().length > 0)
+    .map((row) => {
+      const key = substitute(row.key.trim(), variables);
+      const file = attachments.get(row.id);
+      if (!file) throw new Error(`请选择文件字段 ${key} 的附件。`);
+      return { key, file };
+    });
+}
+
+export function prepareRequest(draft: RequestDraft, attachments: ReadonlyMap<string, File> = new Map()): PreparedRequest {
   const variables = draft.variables.map((row) => ({ ...row, value: substitute(row.value, draft.variables) }));
   const url = normalizeHttpUrl(substitute(draft.url, variables));
   for (const [key, value] of resolvedRows(draft.params, variables)) url.searchParams.append(key, value);
   const headers = resolvedRows(draft.headers, variables);
   applyAuth(url, headers, draft.auth, variables);
-  const body = prepareBody(draft, variables, headers);
-  return { method: draft.method, url: url.toString(), headers, body };
+  const files = resolvedFiles(draft, variables, attachments);
+  const body = prepareBody(draft, variables, headers, files);
+  return { method: draft.method, url: url.toString(), headers, body, attachments: files };
 }
 
 function responseHeaders(response: Response): ResponseHeader[] {
@@ -153,8 +168,9 @@ export async function executeRequest(
   draft: RequestDraft,
   signal?: AbortSignal,
   fetcher: typeof fetch = fetch,
+  attachments: ReadonlyMap<string, File> = new Map(),
 ): Promise<ResponseSnapshot> {
-  const prepared = prepareRequest(draft);
+  const prepared = prepareRequest(draft, attachments);
   const controller = new AbortController();
   let timedOut = false;
   const abort = () => controller.abort();

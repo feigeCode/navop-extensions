@@ -1,6 +1,7 @@
 import { expect, test } from "nsh/test";
 import { createDraft, keyValue, type RequestDraft } from "./model";
 import { executeRequest, prepareRequest, substitute } from "./request";
+import { curlArguments } from "./curl";
 
 function draft(patch: Partial<RequestDraft> = {}): RequestDraft {
   return { ...createDraft(), ...patch };
@@ -81,6 +82,19 @@ test("执行请求返回状态、大小、Headers、Cookies 和美化 JSON", asy
   expect(result.size).toBeGreaterThan(0);
   expect(result.headers.some((header) => header.key === "x-test" && header.value === "yes")).toBe(true);
   expect(result.cookies).toEqual(["session=abc; Path=/"]);
+});
+
+test("form-data 附件保留二进制 File 并生成 curl 文件字段", () => {
+  const row = { ...keyValue("document"), fieldType: "file" as const };
+  const file = new File([new Uint8Array([0, 255, 1])], "hello.txt", { type: "text/plain" });
+  const prepared = prepareRequest(draft({ method: "POST", url: "https://api.test/upload", bodyType: "form-data", bodyRows: [row] }), new Map([[row.id, file]]));
+  expect(prepared.attachments).toHaveLength(1);
+  const uploaded = (prepared.body as FormData).get("document") as File;
+  expect(uploaded.name).toBe("hello.txt");
+  expect(uploaded.type).toBe("text/plain");
+  const { args } = curlArguments(prepared, "token", 30_000, ["/tmp/hello.txt"]);
+  expect(args).toContain("document=@/tmp/hello.txt;type=text/plain");
+  expect(() => prepareRequest(draft({ method: "POST", url: "https://api.test/upload", bodyType: "form-data", bodyRows: [row] }))).toThrow("请选择文件字段 document");
 });
 
 test("执行请求在外部取消时给出稳定错误", async () => {

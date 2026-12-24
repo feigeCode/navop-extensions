@@ -54,7 +54,11 @@ export function CodeEditor(props: {
           lineNumber: { color: c.muted(), fontSize: 10 },
           activeLine: { backgroundColor: c.hover() },
         }}
-        style={{ flex: 1, minHeight: 0 }}
+        style={{
+          flex: 1,
+          minHeight: 0,
+          ...(props.height === undefined ? {} : { height: props.height, flexShrink: 0 }),
+        }}
       />
     </View>
   );

@@ -119,6 +119,7 @@ export function KeyValueEditor(props: {
   keyPlaceholder?: string;
   valuePlaceholder?: string;
   hint: string;
+  onPickAttachment?: (row: KeyValue) => void;
 }) {
   function update(id: string, patch: Partial<KeyValue>): void {
     props.onChange((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row));
@@ -174,6 +175,15 @@ export function KeyValueEditor(props: {
                       </View>
                     }
                   />
+                  {props.onPickAttachment ? (
+                    <SelectField
+                      label={`字段类型 ${index() + 1}`}
+                      value={row().fieldType}
+                      options={[{ value: "text", title: "文本" }, { value: "file", title: "文件" }]}
+                      onChange={(fieldType) => update(row().id, { fieldType: fieldType === "file" ? "file" : "text" })}
+                      style={{ width: 66, flexShrink: 0 }}
+                    />
+                  ) : null}
                   <Field
                     label={`${props.noun}名 ${index() + 1}`}
                     value={row().key}
@@ -181,13 +191,25 @@ export function KeyValueEditor(props: {
                     onChange={(key) => update(row().id, { key })}
                     style={{ flex: 1 }}
                   />
-                  <Field
-                    label={`${props.noun}值 ${index() + 1}`}
-                    value={row().value}
-                    placeholder={props.valuePlaceholder ?? "值，支持 {{variable}}"}
-                    onChange={(value) => update(row().id, { value })}
-                    style={{ flex: 1.4 }}
-                  />
+                  {row().fieldType === "file" ? (
+                    <View
+                      role="button"
+                      accessibilityLabel={`选择附件 ${index() + 1}`}
+                      onPress={() => props.onPickAttachment?.(row())}
+                      style={{ flex: 1.4, height: 30, minWidth: 0, paddingHorizontal: 9, borderRadius: r.control, borderWidth: 1, borderColor: c.field(), backgroundColor: c.bg(), flexDirection: "row", alignItems: "center", gap: 6 }}
+                    >
+                      <Text style={{ fontSize: 12, color: c.accent(), flexShrink: 0 }}>⇪</Text>
+                      <Text style={{ ...t.body, flex: 1, minWidth: 0, numberOfLines: 1, color: row().fileName ? c.text() : c.muted() }}>{row().fileName || "选择文件"}</Text>
+                    </View>
+                  ) : (
+                    <Field
+                      label={`${props.noun}值 ${index() + 1}`}
+                      value={row().value}
+                      placeholder={props.valuePlaceholder ?? "值，支持 {{variable}}"}
+                      onChange={(value) => update(row().id, { value })}
+                      style={{ flex: 1.4 }}
+                    />
+                  )}
                   <IconButton glyph="×" label={`删除${props.noun} ${index() + 1}`} onPress={() => props.onChange((rows) => rows.filter((item) => item.id !== row().id))} />
                 </Row>
               )}
