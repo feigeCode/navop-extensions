@@ -1,4 +1,4 @@
-// navop.ui / navop.app / navop.terminal 能力面绑定（走 nsh 的 nativeModule）。
+// navop.ui / navop.app / navop.terminal / navop.connections 能力面绑定（走 nsh 的 nativeModule）。
 //
 // - navop.ui（modules: ["ui"]）：弹通知；长任务进度用 navop.job。
 // - navop.app（modules: ["app"]）：跨 surface 导航（打开扩展 tab）。
@@ -8,6 +8,7 @@
 // 这三个能力面都是 nativeModule 的同步/异步方法——没有 timeout 参数，
 // 超时语义由宿主决定（终端 wait 自带 timeoutMs 长轮询）。
 
+import { host } from "nsh";
 import {
   navopNative,
   type TerminalExecResult,
@@ -16,6 +17,12 @@ import {
   type TerminalSshPollResult,
   type TerminalSshReadResult,
 } from "./native";
+import type {
+  OpenConnectionEditorRequest,
+  OpenConnectionEditorResult,
+  OpenConnectionRequest,
+  OpenConnectionResult,
+} from "./connections";
 
 export type {
   TerminalExecResult,
@@ -23,6 +30,10 @@ export type {
   TerminalSshExecResult,
   TerminalSshPollResult,
   TerminalSshReadResult,
+  OpenConnectionEditorRequest,
+  OpenConnectionEditorResult,
+  OpenConnectionRequest,
+  OpenConnectionResult,
 };
 
 // -- navop.ui --
@@ -241,4 +252,42 @@ export async function cancelSshCommand(options: {
   signal?: "sigint" | "sigterm";
 }): Promise<TerminalSshCancelResult> {
   return (await navopNative().Terminal.sshCancel(options)) as TerminalSshCancelResult;
+}
+
+// -- navop.connections --
+
+/** 打开已保存连接，或以不写入仓库的草稿发起连接。 */
+export async function openConnection(request: OpenConnectionRequest): Promise<OpenConnectionResult> {
+  try {
+    const connections = navopNative().Connections;
+    if (typeof connections?.openConnection === "function") {
+      return await connections.openConnection(request);
+    }
+  } catch (error) {
+    if (!missingNativeUiSet(error)) throw error;
+  }
+  // Headless nsh tests cannot register a native UI set; its host channel mirrors
+  // the same method name without changing the production request contract.
+  return (await host.call("navop.connections.openConnection", request)) as OpenConnectionResult;
+}
+
+/** 打开原生连接表单；创建与保存始终由用户在表单中确认。 */
+export async function openConnectionEditor(
+  request: OpenConnectionEditorRequest,
+): Promise<OpenConnectionEditorResult> {
+  try {
+    const connections = navopNative().Connections;
+    if (typeof connections?.openConnectionEditor === "function") {
+      return await connections.openConnectionEditor(request);
+    }
+  } catch (error) {
+    if (!missingNativeUiSet(error)) throw error;
+  }
+  return (await host.call("navop.connections.openConnectionEditor", request)) as OpenConnectionEditorResult;
+}
+
+function missingNativeUiSet(error: unknown): boolean {
+  return String((error as { message?: string })?.message ?? error).includes(
+    'nativeModule: nothing is registered under "navop"',
+  );
 }

@@ -1,0 +1,8 @@
+{
+  "error": "mfa_required",
+  "msg": "MFA required",
+  "data": {
+    "choices": ["otp"],
+    "url": "/api/v1/authentication/mfa/challenge/"
+  }
+}

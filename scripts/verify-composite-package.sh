@@ -109,7 +109,7 @@ for (const runtime of ipcRuntimes) {
 // manifest/shell_validation.rs）逐项检查。
 const shellApp = manifest.contributes?.shellApp ?? null;
 // 与宿主 ShellHostModule::is_supported 对齐（crates/extension-runtime/src/
-// extension/manifest/contributes/shell.rs）：漏掉 app/db/ui/terminal/ai 会让
+// extension/manifest/contributes/shell.rs）：漏掉 app/db/ui/terminal/connections/ai 会让
 // 声明了这些能力面的扩展在本地/CI 校验阶段被误判为「宿主不支持」。
 const supportedModules = new Set([
   "resource",
@@ -123,6 +123,7 @@ const supportedModules = new Set([
   "db",
   "ui",
   "terminal",
+  "connections",
   "ai",
 ]);
 const backendModules = new Set(["resource", "job", "event", "blob"]);

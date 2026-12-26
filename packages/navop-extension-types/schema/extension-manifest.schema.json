@@ -115,7 +115,7 @@
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^(spawn:.*|net:(tcp|udp):.*|net:unix:.*|secrets:(read|write):.*|shell:exec|fs:.*|process:.*|clipboard:.*|storage:.*|db:connections:list|db:(metadata|read|write|schema|admin):[^:/\\\\]+|db:editor:(read|write)|db:results:read|ui:(progress|notify|refresh_tree)|notifications:show|host:(ssh_tunnel|open_browser|clipboard:(read|write)))$"
+        "pattern": "^(spawn:.*|net:(tcp|udp):.*|net:unix:.*|secrets:(read|write):.*|shell:exec|fs:.*|process:.*|clipboard:.*|storage:.*|db:connections:list|db:(metadata|read|write|schema|admin):[^:/\\\\]+|db:editor:(read|write)|db:results:read|ui:(progress|notify|refresh_tree)|notifications:show|host:(ssh_tunnel|open_browser|clipboard:(read|write))|connections:(open|editor))$"
       },
       "description": "数据库结构只读使用 db:metadata:<连接|*>，编辑器使用 db:editor:read/write，查询结果使用 db:results:read。"
     },
@@ -552,9 +552,10 @@
               "db",
               "editor",
               "results",
-              "ui",
-              "terminal",
-              "ai"
+               "ui",
+               "terminal",
+               "connections",
+               "ai"
             ]
           },
           "description": "页面可用的宿主模块。resource/job/event/blob/runtime/log/dev 走 host.call 字符串通道；app/ui/terminal/db 走 nsh 的 nativeModule（nativeModule(\"navop\").App 等）；ai 授予 navop.ai.*（页面用 host.post 上报 AI 上下文、host.call 唤起侧栏）。未声明的模块在调用时报 PERMISSION_DENIED。"

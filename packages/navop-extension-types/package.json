@@ -16,6 +16,9 @@
     "./wire": {
       "types": "./dist/wire/index.d.ts"
     },
+    "./connections": {
+      "types": "./dist/connections/index.d.ts"
+    },
     "./schema/extension-manifest.schema.json": "./schema/extension-manifest.schema.json"
   },
   "files": [

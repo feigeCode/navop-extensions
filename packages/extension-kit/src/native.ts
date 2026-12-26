@@ -296,6 +296,11 @@ export type NativeAppModule = {
   maximize(): Promise<{ ok: boolean; maximized: boolean }>;
 };
 
+export type NativeConnectionsModule = {
+  openConnection(request: import("./connections").OpenConnectionRequest): Promise<import("./connections").OpenConnectionResult>;
+  openConnectionEditor(request: import("./connections").OpenConnectionEditorRequest): Promise<import("./connections").OpenConnectionEditorResult>;
+};
+
 export type NavopNative = {
   Editor: {
     getText(options: { handle: string }): Promise<string>;
@@ -311,6 +316,7 @@ export type NavopNative = {
   Terminal: NativeTerminalModule;
   Ui: NativeUiModule;
   App: NativeAppModule;
+  Connections: NativeConnectionsModule;
 };
 
 /** UI set 的名字；宿主侧 `native_api::UI_SET` 与之对应。 */

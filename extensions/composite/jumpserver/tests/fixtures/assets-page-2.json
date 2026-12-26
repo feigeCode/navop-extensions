@@ -1,0 +1,17 @@
+{
+  "count": 2,
+  "next": null,
+  "previous": "https://jms.example.com/api/v1/perms/users/self/assets/?limit=1&offset=0",
+  "results": [
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "name": "web-01",
+      "address": "10.0.0.11",
+      "platform": {"id": "linux", "name": "Linux"},
+      "category": {"value": "host", "label": "Host"},
+      "org_name": "Production",
+      "connectivity": {"value": "unknown", "label": "Unknown"},
+      "is_active": true
+    }
+  ]
+}

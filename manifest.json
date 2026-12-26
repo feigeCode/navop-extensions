@@ -13,6 +13,19 @@
       "manifest": "docker/manifest.json"
     },
     {
+      "id": "com.navop.jumpserver",
+      "kind": "composite",
+      "name": "JumpServer",
+      "version": "0.1.0",
+      "release_tag": "jumpserver-v0.1.0",
+      "engines": {
+        "onetcli": ">=0.61.0"
+      },
+      "description": "JumpServer v4 授权资产连接扩展：使用 Rust 原生 Provider 完成用户名密码登录、OTP/MFA、服务端资产搜索与分页，按授权账号打开原生临时 SSH 终端或预填普通 SSH 表单，支持独立 Koko 地址和私有 CA。 JumpServer v4 authorized-asset extension with a Rust native provider, password login, OTP/MFA, server-side asset search and pagination, native ephemeral SSH sessions, prefilled SSH editors, separate Koko endpoints, and custom CA certificates.",
+      "file_extensions": [],
+      "manifest": "jumpserver/manifest.json"
+    },
+    {
       "id": "com.navop.middleware.mqtt",
       "kind": "composite",
       "name": "MQTT",

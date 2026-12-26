@@ -1,0 +1,9 @@
+{
+  "name": "@navop-ext/jumpserver-ui",
+  "private": true,
+  "type": "module",
+  "description": "JumpServer 授权资产页面的 nsh app：构建产物见 dist/。",
+  "dependencies": {
+    "@navop/extension-kit": "*"
+  }
+}

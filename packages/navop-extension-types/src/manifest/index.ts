@@ -160,6 +160,7 @@ export type ShellHostModule =
   | 'results'
   | 'ui'
   | 'terminal'
+  | 'connections'
   | 'ai';
 
 /**
@@ -242,7 +243,10 @@ export type ResourceConnectionFieldType =
   | 'Password'
   | 'TextArea'
   | 'Select'
-  | 'Checkbox';
+  | 'Checkbox'
+  | 'FilePath'
+  | 'Auth'
+  | 'Icon';
 
 export interface ResourceConnectionFormField {
   id: string;
@@ -251,6 +255,8 @@ export interface ResourceConnectionFormField {
   required?: boolean;
   defaultValue?: string;
   placeholder?: string;
+  /** TextArea 行数；其他字段类型忽略。 */
+  rows?: number;
   /** Password 专用；secret 字段不能有非空 defaultValue。 */
   secret?: boolean;
   /** Select 专用；value 必须唯一。 */

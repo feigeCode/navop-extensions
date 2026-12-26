@@ -41,6 +41,10 @@
     "./native": {
       "types": "./src/native.ts",
       "default": "./src/native.ts"
+    },
+    "./connections": {
+      "types": "./src/connections.ts",
+      "default": "./src/connections.ts"
     }
   },
   "keywords": [

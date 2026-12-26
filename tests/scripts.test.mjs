@@ -1205,6 +1205,35 @@ test("HexHub importer decrypts with the documented vendor key", () => {
   assert.ok(decrypt.includes('b"w6KQ^MPlEx*mfHcb"'), "HexHub AES IV must match the client constant");
 });
 
+test("JumpServer package wires native provider, Connections API, and release metadata", () => {
+  const extensionDir = path.join(repoRoot, "extensions/composite/jumpserver");
+  const manifest = JSON.parse(fs.readFileSync(path.join(extensionDir, "extension.json"), "utf8"));
+  const build = JSON.parse(fs.readFileSync(path.join(extensionDir, "extension.build.json"), "utf8"));
+  const workspace = fs.readFileSync(path.join(repoRoot, "Cargo.toml"), "utf8");
+  const marketplace = JSON.parse(fs.readFileSync(path.join(repoRoot, "manifest.json"), "utf8"));
+  const app = manifest.contributes.shellApp;
+  const connection = manifest.contributes.connections[0];
+
+  assert.equal(manifest.id, "com.navop.jumpserver");
+  assert.equal(build.package, "jumpserver-provider");
+  assert.equal(build.binary, "jumpserver-provider");
+  assert.ok(workspace.includes('"extensions/composite/jumpserver"'));
+  assert.ok(app.modules.includes("resource") && app.modules.includes("connections"));
+  assert.ok(manifest.permissions.includes("connections:open"));
+  assert.ok(manifest.permissions.includes("connections:editor"));
+  assert.equal(connection.runtimeId, "main");
+  assert.equal(connection.resourceType, "jumpserver");
+  assert.equal(connection.route, "assets");
+  assert.equal(manifest.runtime.ipc[0].entry.command, "./bin/jumpserver-provider");
+  assert.equal(app.entry, "ui/dist/bundle.js");
+  const verifier = fs.readFileSync(path.join(repoRoot, "scripts/verify-composite-package.sh"), "utf8");
+  assert.ok(verifier.includes('"connections"'));
+  const release = marketplace.extensions.find((entry) => entry.id === manifest.id);
+  assert.equal(release?.manifest, "jumpserver/manifest.json");
+  assert.equal(release?.version, manifest.version);
+  assert.equal(release?.description, manifest.description);
+});
+
 // 宿主在**安装时**就校验 powers/permissions 里的路径,不合规直接拒装:
 //   manifest 字段 /permissions 非法: invalid extension permission `fs:read:%OneDrive%/…`
 // mobaxterm-importer 0.1.1 就是这么废掉的 —— 变量名只允许 [A-Z0-9_],
@@ -1512,7 +1541,7 @@ test("Windows x86 backfill matrix resolves every supported published extension",
   );
   const matrix = JSON.parse(output);
 
-  assert.equal(matrix.include.length, 19);
+  assert.equal(matrix.include.length, 20);
   assert.deepEqual(
     matrix.include.map((entry) => entry.extension),
     [
@@ -1523,6 +1552,7 @@ test("Windows x86 backfill matrix resolves every supported published extension",
       "duckdb",
       "gemini-acp",
       "iotdb",
+      "jumpserver",
       "kingbase",
       "mongodb-legacy",
       "mongodb-legacy-3-2",
