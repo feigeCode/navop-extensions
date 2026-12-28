@@ -10,8 +10,10 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -79,6 +81,33 @@ public class JdbcQueryRunnerTest {
 
         assertEquals(1, result.getRows().size());
         assertCell(result.getRows().get(0).get(0), "text", "beta");
+    }
+
+    @Test
+    public void queryBufferedPreservesTimestampWallClockAndFraction() throws Exception {
+        TimeZone originalTimeZone = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
+            Statement statement = connection.createStatement();
+            statement.execute("CREATE TABLE timestamp_sample (created_at TIMESTAMP)");
+            statement.close();
+
+            PreparedStatement insert = connection.prepareStatement("INSERT INTO timestamp_sample VALUES (?)");
+            insert.setTimestamp(1, Timestamp.valueOf("2026-12-28 14:05:29.47714"));
+            insert.executeUpdate();
+            insert.close();
+
+            QueryResult result = runner.queryBuffered(
+                connection,
+                "SELECT created_at FROM timestamp_sample",
+                null,
+                Integer.valueOf(1)
+            );
+
+            assertCell(result.getRows().get(0).get(0), "datetime", "2026-12-28T14:05:29.47714");
+        } finally {
+            TimeZone.setDefault(originalTimeZone);
+        }
     }
 
     @Test

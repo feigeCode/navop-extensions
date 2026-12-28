@@ -11,6 +11,7 @@ import java.sql.Statement;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -193,7 +194,10 @@ public final class JdbcQueryRunner {
         }
         if (value instanceof Timestamp) {
             cell.put("type", "datetime");
-            cell.put("value", ((Timestamp) value).toInstant().toString());
+            cell.put(
+                "value",
+                DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(((Timestamp) value).toLocalDateTime())
+            );
             return cell;
         }
         cell.put("type", "text");
