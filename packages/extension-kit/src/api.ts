@@ -22,6 +22,7 @@ import type {
   OpenConnectionEditorResult,
   OpenConnectionRequest,
   OpenConnectionResult,
+  OpenConnectionSource,
 } from "./connections";
 
 export type {
@@ -34,6 +35,7 @@ export type {
   OpenConnectionEditorResult,
   OpenConnectionRequest,
   OpenConnectionResult,
+  OpenConnectionSource,
 };
 
 // -- navop.ui --

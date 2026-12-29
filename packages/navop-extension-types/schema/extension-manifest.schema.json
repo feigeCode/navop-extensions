@@ -681,6 +681,9 @@
             "route": {
               "type": "string",
               "minLength": 1
+            },
+            "summary": {
+              "$ref": "#/definitions/resourceConnectionSummary"
             }
           }
         },
@@ -763,10 +766,30 @@
                   "type": "string"
                 }
               }
+            },
+            "summary": {
+              "$ref": "#/definitions/resourceConnectionSummary"
             }
           }
         }
       ]
+    },
+    "resourceConnectionSummary": {
+      "type": "object",
+      "required": [
+        "template"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "template": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fallback": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     },
     "formField": {
       "type": "object",

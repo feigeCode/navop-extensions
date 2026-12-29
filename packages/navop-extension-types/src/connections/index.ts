@@ -25,10 +25,11 @@ export interface ConnectionDraft {
 }
 
 export type OpenConnectionMode = 'activate' | 'background';
+export type OpenConnectionSource = 'mcp' | 'manual';
 
 export type OpenConnectionRequest =
-  | { connectionId: string | number; mode?: OpenConnectionMode }
-  | { connection: ConnectionDraft; mode?: OpenConnectionMode };
+  | { connectionId: string | number; mode?: OpenConnectionMode; source?: OpenConnectionSource }
+  | { connection: ConnectionDraft; mode?: OpenConnectionMode; source?: OpenConnectionSource };
 
 export type ConnectionEditorMode = 'new' | 'edit' | 'duplicate';
 

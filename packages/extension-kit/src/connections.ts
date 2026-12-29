@@ -22,9 +22,11 @@ export type ConnectionDraft = {
   sync_enabled?: boolean;
 };
 
+export type OpenConnectionSource = "mcp" | "manual";
+
 export type OpenConnectionRequest =
-  | { connectionId: string | number; mode?: "activate" | "background" }
-  | { connection: ConnectionDraft; mode?: "activate" | "background" };
+  | { connectionId: string | number; mode?: "activate" | "background"; source?: OpenConnectionSource }
+  | { connection: ConnectionDraft; mode?: "activate" | "background"; source?: OpenConnectionSource };
 
 export type ConnectionEditorMode = "new" | "edit" | "duplicate";
 

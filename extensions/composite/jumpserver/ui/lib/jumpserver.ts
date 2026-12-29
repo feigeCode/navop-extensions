@@ -20,7 +20,7 @@ export const connectionDraft = (params: {
 }) => invoke<ConnectionDraft>("jumpserver/assets/connection-draft", params);
 
 export const openDraft = (draft: ConnectionDraft) =>
-  openConnection({ connection: draft, mode: "activate" });
+  openConnection({ connection: draft, mode: "activate", source: "manual" });
 
 export const editDraft = (draft: ConnectionDraft) =>
   openConnectionEditor({

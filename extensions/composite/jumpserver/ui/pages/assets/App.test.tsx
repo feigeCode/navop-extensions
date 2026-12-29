@@ -198,6 +198,7 @@ test("单账号双击直接连接，单击不显示底部详情", async () => {
   await app.waitFor("text:已请求打开原生 SSH 终端");
   expect(opened.length).toBe(1);
   expect(drafts.length).toBe(1);
+  expect((opened[0] as { source?: string }).source).toBe("manual");
   expect(JSON.stringify(opened[0])).toContain("secret://self/42:auth.password");
   expect(JSON.stringify(opened[0])).not.toContain("plain-password");
   expect(app.texts().join("\n")).not.toContain("secret://self/42:auth.password");

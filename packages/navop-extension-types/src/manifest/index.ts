@@ -224,7 +224,15 @@ export interface ResourceConnectionContrib {
   resourceType: string;
   /** app 内路由：可选、非空字符串，由 app 自己解释；缺省时宿主给 null。 */
   route?: string;
+  /** 首页卡片与预览摘要，使用 {{fieldId}} 引用公开表单字段。 */
+  summary?: ResourceConnectionSummary;
   form?: ResourceConnectionForm;
+}
+
+export interface ResourceConnectionSummary {
+  template: string;
+  /** 主模板任一引用值为空时使用的备用模板。 */
+  fallback?: string;
 }
 
 export interface ResourceConnectionForm {
