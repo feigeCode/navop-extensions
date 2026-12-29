@@ -260,6 +260,13 @@ async fn mfa_assets_drafts_and_resource_close_work_over_ipc() {
     assert_eq!(draft["kind"], "ssh_sftp");
     assert_eq!(draft["workspace_id"], 7);
     assert_eq!(draft["sync_enabled"], false);
+    assert_eq!(draft["values"]["host"], "koko.example.com");
+    assert_eq!(draft["values"]["port"], 2222);
+    assert_eq!(draft["values"]["username"], "alice");
+    assert_eq!(draft["values"]["password"]["secretRef"], SECRET_REF);
+    assert_eq!(draft["values"]["jump_server"]["host"], "koko.example.com");
+    assert_eq!(draft["values"]["jump_server"]["port"], 2222);
+    assert_eq!(draft["values"]["jump_server"]["username"], "alice");
     assert_eq!(
         draft["values"]["jump_server"]["password"]["secretRef"],
         SECRET_REF

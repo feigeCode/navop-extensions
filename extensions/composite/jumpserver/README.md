@@ -18,7 +18,7 @@ Provider 仅把 Bearer Token、Cookie 和已解析密码保存在内存中。nsh
 
 ## 宿主要求
 
-`engines.onetcli` 暂定为 `>=0.61.0`，要求宿主提供 `connections` 模块、`connections:open` / `connections:editor` 权限以及通用 `Connections.openConnection` / `openConnectionEditor` 能力。若首个支持版本变化，应同步调整 `extension.json`。
+`engines.onetcli` 为 `>=0.29.0`，要求宿主提供 `connections` 模块、`connections:open` / `connections:editor` 权限以及通用 `Connections.openConnection` / `openConnectionEditor` 能力。若首个支持版本变化，应同步调整 `extension.json`。
 
 非标准 Web/API 端口需要按宿主网络权限规则增加对应 `net:tcp` 端口声明。Koko 连接由原生 SSH 栈发起，不经过 Provider 的网络权限。
 

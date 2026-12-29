@@ -1,8 +1,10 @@
-import { cleanup, Scroll, Text, View, signal } from "nsh";
+import { cleanup, Scroll, Storage, Text, View, signal, windowSize } from "nsh";
 import { Input, Select } from "nsh/base";
 import type { JSX } from "nsh";
 import { Badge, Button, Empty, LoadError, Loading, Notice, Row } from "../../lib/ui";
 import { c, r, t } from "../../lib/theme";
+import AccountDialog from "./AccountDialog";
+import AssetCard from "./AssetCard";
 import {
   assetDetail,
   connectionDraft,
@@ -15,8 +17,18 @@ import {
 } from "../../lib/jumpserver";
 import type { Asset, AssetDetail, AssetPage, DraftAction, PermedAccount, SessionInfo } from "../../types";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 const DOUBLE_PRESS_MS = 350;
+const CARD_MIN_WIDTH = 248;
+const CARD_MAX_WIDTH = 384;
+const CARD_GAP = 12;
+const CONTENT_PADDING = 20;
+
+function assetCardWidth(): number {
+  const available = Math.max(0, windowSize().width - CONTENT_PADDING * 2);
+  const columns = Math.max(1, Math.floor((available + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)));
+  return Math.max(0, Math.min(CARD_MAX_WIDTH, (available - (columns - 1) * CARD_GAP) / columns));
+}
 
 function errorMessage(failure: unknown): string {
   const message = (failure as { message?: string })?.message;
@@ -25,6 +37,26 @@ function errorMessage(failure: unknown): string {
 
 function accountKey(account: PermedAccount): string {
   return account.id ?? (account.virtual ? "manual" : `username:${account.username}`);
+}
+
+type RememberedAccount = { accountId: string; username?: string };
+
+const defaultAccountKey = (assetId: string) => `jumpserver.default-account.${assetId}`;
+
+async function loadRememberedAccount(assetId: string): Promise<RememberedAccount | null> {
+  const raw = await Storage.getItem(defaultAccountKey(assetId));
+  if (raw === null) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<RememberedAccount>;
+    if (typeof value.accountId !== "string" || value.accountId.length === 0) throw new Error("invalid account preference");
+    return {
+      accountId: value.accountId,
+      ...(typeof value.username === "string" ? { username: value.username } : {}),
+    };
+  } catch {
+    await Storage.removeItem(defaultAccountKey(assetId));
+    return null;
+  }
 }
 
 export default function AssetsPage() {
@@ -46,6 +78,8 @@ export default function AssetsPage() {
   const detailBusy = signal(false);
   const selectedAccountId = signal("");
   const manualUsername = signal("");
+  const accountDialogAction = signal<DraftAction | null>(null);
+  const rememberAccount = signal(false);
   const actionBusy = signal<DraftAction | null>(null);
   const actionError = signal("");
   const notice = signal("");
@@ -128,6 +162,8 @@ export default function AssetsPage() {
       nextOffset.set(page.nextOffset ?? null);
       selectedAssetId.set(null);
       detail.set(null);
+      accountDialogAction.set(null);
+      actionError.set("");
     } catch (failure) {
       if (disposed || serial !== listSerial) return;
       const message = errorMessage(failure);
@@ -157,29 +193,66 @@ export default function AssetsPage() {
     void loadAssets(0, search(), value);
   }
 
-  async function selectAsset(asset: Asset, connectAfter = false): Promise<void> {
-    const serial = ++detailSerial;
+  function selectCard(asset: Asset): void {
     selectedAssetId.set(asset.id);
-    detail.set(null);
-    detailBusy.set(true);
-    selectedAccountId.set("");
-    manualUsername.set("");
     actionError.set("");
     notice.set("");
+  }
+
+  async function beginAction(asset: Asset, action: DraftAction, preferDefault: boolean): Promise<void> {
+    if (detailBusy() || actionBusy() !== null) return;
+    const serial = ++detailSerial;
+    selectCard(asset);
+    detail.set(null);
+    detailBusy.set(true);
+    accountDialogAction.set(null);
+    selectedAccountId.set("");
+    manualUsername.set("");
+    rememberAccount.set(false);
     try {
       const current = await assetDetail(asset.id);
       if (disposed || serial !== detailSerial) return;
       detail.set(current);
-      if (current.accounts.length === 1) selectedAccountId.set(accountKey(current.accounts[0]));
-      if (connectAfter) {
-        if (current.accounts.length === 1) {
-          await performAction("connect");
-        } else if (current.accounts.length > 1) {
-          notice.set("请选择授权账号后连接");
-        } else {
-          actionError.set("该资产没有可用于 SSH 的授权账号");
+      if (current.sshPorts.length === 0) {
+        actionError.set("该资产没有 SSH 授权");
+        return;
+      }
+      if (current.accounts.length === 0) {
+        actionError.set("该资产没有可用于 SSH 的授权账号");
+        return;
+      }
+
+      let remembered: RememberedAccount | null = null;
+      if (action === "connect") {
+        try {
+          remembered = await loadRememberedAccount(asset.id);
+        } catch (failure) {
+          actionError.set(`默认账号读取失败：${errorMessage(failure)}`);
         }
       }
+      if (disposed || serial !== detailSerial) return;
+      const rememberedAccount = remembered === null ? undefined : current.accounts.find((account) => accountKey(account) === remembered.accountId);
+      if (remembered !== null && rememberedAccount === undefined) {
+        await Storage.removeItem(defaultAccountKey(asset.id));
+        actionError.set("默认账号已失效，请重新选择");
+      }
+
+      if (action === "connect" && preferDefault && rememberedAccount !== undefined && (!rememberedAccount.virtual || Boolean(remembered?.username?.trim()))) {
+        selectedAccountId.set(accountKey(rememberedAccount));
+        manualUsername.set(remembered?.username ?? rememberedAccount.username);
+        await performAction("connect");
+        return;
+      }
+      if (current.accounts.length === 1 && !current.accounts[0].virtual) {
+        selectedAccountId.set(accountKey(current.accounts[0]));
+        await performAction(action);
+        return;
+      }
+
+      selectedAccountId.set(rememberedAccount !== undefined ? accountKey(rememberedAccount) : current.accounts.length === 1 ? accountKey(current.accounts[0]) : "");
+      manualUsername.set(rememberedAccount?.virtual ? remembered?.username ?? "" : "");
+      rememberAccount.set(action === "connect" && rememberedAccount !== undefined);
+      accountDialogAction.set(action);
     } catch (failure) {
       if (!disposed && serial === detailSerial) {
         const message = errorMessage(failure);
@@ -195,7 +268,11 @@ export default function AssetsPage() {
     const now = Date.now();
     const doubled = lastPress.id === asset.id && now - lastPress.at <= DOUBLE_PRESS_MS;
     lastPress = { id: asset.id, at: now };
-    void selectAsset(asset, doubled);
+    selectCard(asset);
+    if (doubled) {
+      lastPress = { id: "", at: 0 };
+      void beginAction(asset, "connect", true);
+    }
   }
 
   async function performAction(action: DraftAction): Promise<void> {
@@ -229,20 +306,68 @@ export default function AssetsPage() {
       if (disposed) return;
       if (action === "connect") {
         const result = await openDraft(draft);
-        if (!disposed && result.accepted) notice.set("已请求打开原生 SSH 终端");
+        if (!disposed && result.accepted) {
+          notice.set("已请求打开原生 SSH 终端");
+          accountDialogAction.set(null);
+        }
       } else {
         const result = await editDraft(draft);
-        if (!disposed && result.accepted) notice.set("已打开原生连接表单，请确认后保存");
+        if (!disposed && result.accepted) {
+          notice.set("已打开原生连接表单，请确认后保存");
+          accountDialogAction.set(null);
+        }
       }
     } catch (failure) {
       if (!disposed) {
         const message = errorMessage(failure);
-        if (message.includes("LOGIN_REQUIRED")) session.set({ ...session()!, authStatus: "login_required" });
-        else actionError.set(message);
+        if (message.includes("LOGIN_REQUIRED")) {
+          accountDialogAction.set(null);
+          session.set({ ...session()!, authStatus: "login_required" });
+        } else actionError.set(message);
       }
     } finally {
       if (!disposed) actionBusy.set(null);
     }
+  }
+
+  async function confirmAccountAction(): Promise<void> {
+    const action = accountDialogAction();
+    const assetId = selectedAssetId();
+    const currentDetail = detail();
+    const accountId = selectedAccountId();
+    const account = currentDetail?.accounts.find((item) => accountKey(item) === accountId);
+    if (action === null || actionBusy() !== null) return;
+    if (!assetId || !currentDetail || !account) {
+      actionError.set("请先选择授权账号");
+      return;
+    }
+    const username = account.virtual ? manualUsername().trim() : account.username;
+    if (account.virtual && !username) {
+      actionError.set("手工账号需要输入账号名");
+      return;
+    }
+    if (action === "connect") {
+      try {
+        if (rememberAccount()) {
+          await Storage.setItem(defaultAccountKey(assetId), JSON.stringify({ accountId, ...(account.virtual ? { username } : {}) }));
+        } else {
+          await Storage.removeItem(defaultAccountKey(assetId));
+        }
+      } catch (failure) {
+        actionError.set(`默认账号设置保存失败：${errorMessage(failure)}`);
+        return;
+      }
+    }
+    await performAction(action);
+  }
+
+  function cancelAccountDialog(): void {
+    if (actionBusy() !== null) return;
+    accountDialogAction.set(null);
+    actionError.set("");
+    selectedAccountId.set("");
+    manualUsername.set("");
+    rememberAccount.set(false);
   }
 
   function mfaView(): JSX.Element {
@@ -267,75 +392,24 @@ export default function AssetsPage() {
     );
   }
 
-  function detailPanel(): JSX.Element | null {
-    if (selectedAssetId() === null) return null;
-    return (
-      <View style={{ flexShrink: 0, padding: 14, borderTopWidth: 1, borderTopColor: c.line(), backgroundColor: c.panel(), gap: 10 }}>
-        {detailBusy() ? <Loading label="正在重新校验授权协议和账号…" /> : detail() === null ? (
-          <Text style={{ color: c.danger(), fontSize: 12 }}>{actionError() || "授权详情加载失败"}</Text>
-        ) : (
-          <>
-            <Row wrap gap={10}>
-              <View style={{ flex: 1, minWidth: 220 }}>
-                <Text style={t.label}>授权账号</Text>
-                <Row wrap gap={6} style={{ marginTop: 5 }}>
-                  {detail()!.accounts.map((account) => {
-                    const key = accountKey(account);
-                    const label = account.virtual ? "手工输入账号" : `${account.name ?? account.username} (${account.username})`;
-                    return (
-                      <View
-                        role="button"
-                        accessibilityLabel={`账号 ${label}`}
-                        accessibilityState={{ selected: selectedAccountId() === key }}
-                        onPress={() => {
-                          selectedAccountId.set(key);
-                          actionError.set("");
-                        }}
-                        style={{ paddingHorizontal: 9, paddingVertical: 6, borderRadius: r.control, borderWidth: 1, borderColor: selectedAccountId() === key ? c.accent() : c.line(), backgroundColor: selectedAccountId() === key ? c.hover() : c.bg() }}
-                      >
-                        <Text style={{ ...t.meta, color: selectedAccountId() === key ? c.text() : c.muted() }}>{label}</Text>
-                      </View>
-                    );
-                  })}
-                </Row>
-              </View>
-              {detail()!.accounts.find((account) => accountKey(account) === selectedAccountId())?.virtual ? (
-                <View style={{ flex: 1, minWidth: 180 }}>
-                  <Text style={t.label}>手工账号名</Text>
-                  <Input
-                    testID="manual-username"
-                    value={manualUsername()}
-                    placeholder="例如 root"
-                    onChange={(event: string | { value: string }) => manualUsername.set(typeof event === "string" ? event : event.value)}
-                    style={{ height: 30, marginTop: 5, paddingHorizontal: 8, color: c.text(), backgroundColor: c.field(), borderWidth: 1, borderColor: c.line(), borderRadius: r.control }}
-                  />
-                </View>
-              ) : null}
-              <Row gap={7} style={{ alignSelf: "flex-end" }}>
-                <Button label={actionBusy() === "connect" ? "打开中…" : "连接"} tone="primary" disabled={actionBusy() !== null || detail()!.accounts.length === 0 || detail()!.sshPorts.length === 0} onPress={() => void performAction("connect")} />
-                <Button label={actionBusy() === "save" ? "打开中…" : "保存为连接"} disabled={actionBusy() !== null || detail()!.accounts.length === 0 || detail()!.sshPorts.length === 0} onPress={() => void performAction("save")} />
-              </Row>
-            </Row>
-            {detail()!.sshPorts.length === 0 ? <Notice message="该资产当前没有 SSH 协议授权。" tone="warn" /> : null}
-          </>
-        )}
-        {actionError() ? <Notice message={actionError()} tone="danger" /> : null}
-        {notice() ? <Notice message={notice()} tone="ok" /> : null}
-      </View>
-    );
-  }
-
   function readyView(): JSX.Element {
     return (
       <View style={{ flex: 1, minHeight: 0, flexDirection: "column", backgroundColor: c.bg() }}>
-        <View style={{ flexShrink: 0, padding: 12, gap: 10, borderBottomWidth: 1, borderBottomColor: c.line(), backgroundColor: c.panel() }}>
+        <View style={{ flexShrink: 0, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 14, gap: 12, borderBottomWidth: 1, borderBottomColor: c.line(), backgroundColor: c.panel() }}>
+          <Row wrap gap={10} style={{ justifyContent: "space-between" }}>
+            <View style={{ flex: 1, minWidth: 220, display: "flex", flexDirection: "column", gap: 3 }}>
+              <Text style={t.h1}>授权资产</Text>
+              <Text style={t.meta}>双击连接 · 右键打开或保存</Text>
+            </View>
+            <Badge text={`${session()?.displayName ?? session()?.username ?? ""} · ${session()?.serverVersion ?? "JumpServer v4"}`} tone="ok" dot />
+          </Row>
           <Row wrap gap={8}>
             <Input
               testID="asset-search"
               value={search()}
               placeholder="搜索资产名称、地址或备注"
               onChange={(event: string | { value: string }) => changeSearch(typeof event === "string" ? event : event.value)}
-              style={{ flex: 1, minWidth: 220, height: 30, paddingHorizontal: 9, color: c.text(), backgroundColor: c.field(), borderWidth: 1, borderColor: c.line(), borderRadius: r.control }}
+              style={{ flex: 1, minWidth: 220, height: 32, paddingHorizontal: 10, color: c.text(), backgroundColor: c.field(), borderWidth: 1, borderColor: c.line(), borderRadius: r.control }}
             />
             {(session()?.organizations.length ?? 0) > 1 ? (
               <Select
@@ -343,49 +417,55 @@ export default function AssetsPage() {
                 value={organizationId()}
                 accessibilityLabel="组织"
                 onChange={({ value }: { value: string | null }) => { if (value !== null) changeOrganization(value); }}
-                style={{ width: 180, height: 30 }}
+                style={{ width: 180, height: 32 }}
               />
             ) : null}
             <Button label={listBusy() ? "刷新中…" : "刷新"} disabled={listBusy()} onPress={() => void loadAssets(offset(), search(), organizationId())} />
-            <Badge text={`${session()?.displayName ?? session()?.username ?? ""} · ${session()?.serverVersion ?? "JumpServer v4"}`} tone="ok" dot />
-          </Row>
-          <Row style={{ justifyContent: "space-between" }}>
-            <Text style={t.meta}>{`共 ${total()} 项授权资产 · 仅显示当前账号权限`}</Text>
-            <Row gap={6}>
-              <Button label="上一页" small disabled={offset() === 0 || listBusy()} onPress={() => void loadAssets(Math.max(0, offset() - PAGE_SIZE), search(), organizationId())} />
-              <Text style={t.meta}>{`${total() === 0 ? 0 : offset() + 1}–${Math.min(offset() + assets().length, total())} / ${total()}`}</Text>
-              <Button label="下一页" small disabled={nextOffset() === null || listBusy()} onPress={() => { if (nextOffset() !== null) void loadAssets(nextOffset()!, search(), organizationId()); }} />
-            </Row>
           </Row>
         </View>
+        <Row wrap gap={8} style={{ flexShrink: 0, paddingHorizontal: 20, paddingVertical: 10, justifyContent: "space-between" }}>
+          <Text style={t.meta}>{`共 ${total()} 项 · 仅显示当前账号权限`}</Text>
+          <Row gap={6}>
+            <Button label="上一页" small disabled={offset() === 0 || listBusy()} onPress={() => void loadAssets(Math.max(0, offset() - PAGE_SIZE), search(), organizationId())} />
+            <Text style={t.meta}>{`${total() === 0 ? 0 : offset() + 1}–${Math.min(offset() + assets().length, total())} / ${total()}`}</Text>
+            <Button label="下一页" small disabled={nextOffset() === null || listBusy()} onPress={() => { if (nextOffset() !== null) void loadAssets(nextOffset()!, search(), organizationId()); }} />
+          </Row>
+        </Row>
+        {accountDialogAction() === null && actionError() ? (
+          <View style={{ flexShrink: 0, paddingHorizontal: 20, paddingBottom: 8 }}>
+            <Notice message={actionError()} tone="danger" />
+          </View>
+        ) : null}
+        {notice() ? (
+          <View style={{ flexShrink: 0, paddingHorizontal: 20, paddingBottom: 8 }}>
+            <Notice message={notice()} tone="ok" />
+          </View>
+        ) : null}
         {listError() && assets().length === 0 ? <LoadError message={listError()} onRetry={() => void loadAssets(offset(), search(), organizationId())} /> : listBusy() && assets().length === 0 ? <Loading label="正在加载授权资产…" /> : assets().length === 0 ? <Empty title="没有匹配的授权资产" hint={search() ? "尝试调整搜索条件；空结果不代表请求失败。" : "当前账号在此组织下没有授权资产。"} /> : (
           <Scroll style={{ flex: 1, minHeight: 0 }}>
-            <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
-              <Row gap={12} style={{ height: 34, borderBottomWidth: 1, borderBottomColor: c.line() }}>
-                <Text style={{ ...t.label, width: 190 }}>名称</Text>
-                <Text style={{ ...t.label, width: 150 }}>地址</Text>
-                <Text style={{ ...t.label, width: 120 }}>平台 / 类型</Text>
-                <Text style={{ ...t.label, flex: 1 }}>组织</Text>
-                <Text style={{ ...t.label, width: 90 }}>连通性</Text>
-                <Text style={{ ...t.label, width: 52 }}>操作</Text>
+            <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
+              <Row wrap gap={CARD_GAP} align="stretch" style={{ width: "100%", opacity: listBusy() ? 0.65 : 1 }}>
+                {assets().map((asset) => (
+                  <AssetCard
+                    asset={asset}
+                    selected={selectedAssetId() === asset.id}
+                    busy={(detailBusy() || actionBusy() !== null) && selectedAssetId() === asset.id}
+                    width={assetCardWidth()}
+                    onPress={pressAsset}
+                    onSelect={selectCard}
+                    onOpen={(target) => void beginAction(target, "connect", false)}
+                    onSave={(target) => void beginAction(target, "save", false)}
+                  />
+                ))}
               </Row>
-              {assets().map((asset) => (
-                <View role="button" accessibilityLabel={`资产 ${asset.name} ${asset.address}`} onPress={() => pressAsset(asset)} style={{ borderBottomWidth: 1, borderBottomColor: c.line(), backgroundColor: selectedAssetId() === asset.id ? c.hover() : "transparent" }}>
-                  <Row gap={12} style={{ minHeight: 42 }}>
-                    <Text style={{ ...t.body, width: 190, numberOfLines: 1 }}>{asset.name}</Text>
-                    <Text style={{ ...t.mono, width: 150, fontSize: 12, numberOfLines: 1 }}>{asset.address}</Text>
-                    <Text style={{ ...t.meta, width: 120, numberOfLines: 1 }}>{[asset.platform, asset.category].filter(Boolean).join(" / ") || "—"}</Text>
-                    <Text style={{ ...t.meta, flex: 1, numberOfLines: 1 }}>{asset.organization ?? "—"}</Text>
-                    <Text style={{ ...t.meta, width: 90, numberOfLines: 1 }}>{asset.connectivity ?? "—"}</Text>
-                    <Text style={{ ...t.meta, width: 52, color: c.accent() }}>选择</Text>
-                  </Row>
-                </View>
-              ))}
             </View>
           </Scroll>
         )}
-        {listError() && assets().length > 0 ? <Notice message={`刷新失败：${listError()}`} tone="danger" /> : null}
-        {detailPanel()}
+        {listError() && assets().length > 0 ? (
+          <View style={{ flexShrink: 0, paddingHorizontal: 20, paddingBottom: 8 }}>
+            <Notice message={`刷新失败：${listError()}`} tone="danger" />
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -403,6 +483,24 @@ export default function AssetsPage() {
       {connecting() ? <Loading label="正在连接 JumpServer…" /> : session()?.authStatus === "mfa_required" ? mfaView() : session()?.authStatus === "login_required" || session()?.authStatus === "failed" ? (
         <Empty title={session()?.authStatus === "failed" ? "JumpServer 登录失败" : "JumpServer 会话已过期"} hint={authError() || "请重新登录；不会自动重试或重放 OTP。"} action={<Button label={authBusy() ? "登录中…" : "重新登录"} tone="primary" disabled={authBusy()} onPress={() => void retry()} />} />
       ) : session() === null ? <LoadError message={authError() || "无法读取 JumpServer 会话"} onRetry={() => void bootstrap()} /> : readyView()}
+      <AccountDialog
+        action={session()?.authStatus === "ready" ? accountDialogAction() : null}
+        asset={assets().find((asset) => asset.id === selectedAssetId()) ?? null}
+        accounts={detail()?.accounts ?? []}
+        selectedAccountId={selectedAccountId()}
+        manualUsername={manualUsername()}
+        remember={rememberAccount()}
+        busy={actionBusy() !== null}
+        error={actionError()}
+        onSelect={(accountId) => {
+          selectedAccountId.set(accountId);
+          actionError.set("");
+        }}
+        onManualUsername={manualUsername.set}
+        onRemember={rememberAccount.set}
+        onCancel={cancelAccountDialog}
+        onConfirm={() => void confirmAccountAction()}
+      />
     </View>
   );
 }

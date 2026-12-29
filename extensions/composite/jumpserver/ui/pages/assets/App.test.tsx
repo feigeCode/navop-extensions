@@ -22,9 +22,10 @@ const DRAFT = {
   sync_enabled: false,
   values: {
     name: "web-01 (root)",
-    host: "10.0.0.10",
-    port: 22,
-    username: "root",
+    host: "jms.example.com",
+    port: 2222,
+    username: "alice",
+    password: { secretRef: "secret://self/42:auth.password" },
     jump_server: {
       host: "jms.example.com",
       port: 2222,
@@ -37,7 +38,7 @@ const DRAFT = {
 };
 
 function page(items = [ASSET], nextOffset?: number) {
-  return { items, total: items.length, offset: 0, limit: 20, ...(nextOffset === undefined ? {} : { nextOffset }) };
+  return { items, total: items.length, offset: 0, limit: 50, ...(nextOffset === undefined ? {} : { nextOffset }) };
 }
 
 function detail(accounts: PermedAccount[] = [ROOT], sshPorts = [22]) {
@@ -51,6 +52,8 @@ async function fixture(options: {
     openConnection?: (request: unknown) => unknown;
     openConnectionEditor?: (request: unknown) => unknown;
   };
+  storage?: Record<string, string>;
+  desktop?: boolean;
 } = {}) {
   const invocations: Array<{ method: string; params: Record<string, unknown> }> = [];
   const methods: Record<string, (params: Record<string, unknown>) => unknown> = {
@@ -69,6 +72,8 @@ async function fixture(options: {
   const app = await open("../../App.tsx", {
     width: 1280,
     height: 820,
+    platform: options.desktop === true ? "macos" : undefined,
+    storage: options.storage ?? {},
     host: {
       params: TEST_PARAMS,
       handlers: {
@@ -81,6 +86,11 @@ async function fixture(options: {
   return { app, invocations };
 }
 
+async function doublePress(app: Awaited<ReturnType<typeof fixture>>["app"], selector: string) {
+  await app.press(selector);
+  await app.press(selector);
+}
+
 test("加载授权资产并分页", async () => {
   const { app, invocations } = await fixture({
     methods: {
@@ -88,10 +98,33 @@ test("加载授权资产并分页", async () => {
     },
   });
   await app.waitFor("text:web-01");
+  expect(invocations.find((call) => call.method === "jumpserver/assets/list")?.params.limit).toBe(50);
   expect(app.texts().join("\n")).toContain("Alice · 4.10.22");
   await app.press("下一页");
   await app.waitFor("text:db-01");
   expect(invocations.filter((call) => call.method === "jumpserver/assets/list").at(-1)?.params.offset).toBe(1);
+  app.dispose();
+});
+
+test("资产使用主页风格的响应式卡片并暴露选中状态", async () => {
+  const { app } = await fixture({
+    methods: { "jumpserver/assets/list": () => page([ASSET, OTHER_ASSET]) },
+  });
+  const first = `id:asset-card-${ASSET.id}`;
+  const second = `id:asset-card-${OTHER_ASSET.id}`;
+  await app.waitFor(first);
+  const wideFirst = app.layout(first);
+  const wideSecond = app.layout(second);
+  expect(wideFirst?.height).toBe(72);
+  expect(wideSecond?.y).toBe(wideFirst?.y);
+
+  await app.setViewport(390, 844);
+  const narrowFirst = app.layout(first);
+  const narrowSecond = app.layout(second);
+  expect(narrowSecond && narrowFirst ? narrowSecond.y > narrowFirst.y : false).toBe(true);
+
+  await app.press(first);
+  await app.waitUntil(() => app.accessibility(first)?.selected === true);
   app.dispose();
 });
 
@@ -151,7 +184,7 @@ test("快速连续搜索时旧响应不得覆盖新结果", async () => {
   app.dispose();
 });
 
-test("单账号直接连接触发 openConnection，草稿不含明文密码", async () => {
+test("单账号双击直接连接，单击不显示底部详情", async () => {
   const opened: unknown[] = [];
   const drafts: unknown[] = [];
   const { app } = await fixture({
@@ -160,8 +193,8 @@ test("单账号直接连接触发 openConnection，草稿不含明文密码", as
   });
   await app.waitFor("text:web-01");
   await app.press("text:web-01");
-  await app.waitFor("text:授权账号");
-  await app.press("连接");
+  expect(app.shows("text:授权账号")).toBe(false);
+  await app.press("text:web-01");
   await app.waitFor("text:已请求打开原生 SSH 终端");
   expect(opened.length).toBe(1);
   expect(drafts.length).toBe(1);
@@ -171,10 +204,56 @@ test("单账号直接连接触发 openConnection，草稿不含明文密码", as
   app.dispose();
 });
 
-test("多账号必须明确选择，保存只打开原生编辑器", async () => {
+test("多账号选择后可记住默认账号，重新打开后双击直接进入", async () => {
+  const opened: unknown[] = [];
+  const native = { openConnection: (request: unknown) => { opened.push(request); return { accepted: true, connection: { id: null, name: "web-01", kind: "ssh_sftp" } }; } };
+  const methods = { "jumpserver/assets/detail": () => detail([ROOT, DEPLOY]) };
+  const { app } = await fixture({ methods, native });
+  await app.waitFor("text:web-01");
+  await doublePress(app, "text:web-01");
+  await app.waitFor("text:选择授权账号");
+  const dialogBounds = app.layout("id:account-dialog-card");
+  expect(dialogBounds !== null && Math.abs(dialogBounds.x - (1280 - dialogBounds.width) / 2) < 1).toBe(true);
+  expect(dialogBounds !== null && Math.abs(dialogBounds.y - (820 - dialogBounds.height) / 2) < 1).toBe(true);
+  await app.press("账号 deploy (deploy)");
+  await app.press("记住默认打开账号");
+  await app.press("连接");
+  await app.waitFor("text:已请求打开原生 SSH 终端");
+  expect(opened.length).toBe(1);
+  const savedStorage = app.storage();
+  expect(Object.values(savedStorage).some((value) => value.includes("account-deploy"))).toBe(true);
+  app.dispose();
+
+  const reopened = await fixture({ methods, native, storage: savedStorage });
+  await reopened.app.waitFor("text:web-01");
+  await doublePress(reopened.app, "text:web-01");
+  await reopened.app.waitUntil(() => opened.length === 2);
+  expect(reopened.app.shows("text:选择授权账号")).toBe(false);
+  expect(reopened.invocations.filter((call) => call.method === "jumpserver/assets/connection-draft").at(-1)?.params.accountId).toBe("account-deploy");
+  reopened.app.dispose();
+});
+
+test("默认账号被撤销后清除偏好并要求重新选择", async () => {
+  const opened: unknown[] = [];
+  const { app } = await fixture({
+    methods: { "jumpserver/assets/detail": () => detail([ROOT, DEPLOY]) },
+    native: { openConnection: (request) => { opened.push(request); return { accepted: true, connection: { id: null, name: "web-01", kind: "ssh_sftp" } }; } },
+    storage: { [`jumpserver.default-account.${ASSET.id}`]: JSON.stringify({ accountId: "removed-account" }) },
+  });
+  await app.waitFor("text:web-01");
+  await doublePress(app, "text:web-01");
+  await app.waitFor("text:默认账号已失效，请重新选择");
+  expect(app.shows("text:选择授权账号")).toBe(true);
+  expect(opened.length).toBe(0);
+  expect(Object.keys(app.storage()).length).toBe(0);
+  app.dispose();
+});
+
+test("右键打开支持选择账号，右键保存打开原生编辑器", async () => {
   const opened: unknown[] = [];
   const edited: unknown[] = [];
-  const { app } = await fixture({
+  const { app, invocations } = await fixture({
+    desktop: true,
     methods: { "jumpserver/assets/detail": () => detail([ROOT, DEPLOY]) },
     native: {
       openConnection: (request) => { opened.push(request); return { accepted: true, connection: { id: null, name: "web-01", kind: "ssh_sftp" } }; },
@@ -182,16 +261,23 @@ test("多账号必须明确选择，保存只打开原生编辑器", async () =>
     },
   });
   await app.waitFor("text:web-01");
-  await app.press("text:web-01");
-  await app.waitFor("text:授权账号");
+  await app.rightClick(`id:asset-card-${ASSET.id}`);
+  expect(app.shows("text:打开连接")).toBe(true);
+  expect(app.shows("text:保存为连接")).toBe(true);
+  await app.press("打开连接");
+  await app.waitFor("text:选择授权账号");
+  await app.press("账号 deploy (deploy)");
+  await app.press("连接");
+  await app.waitUntil(() => opened.length === 1);
+  expect(invocations.filter((call) => call.method === "jumpserver/assets/connection-draft").at(-1)?.params.accountId).toBe("account-deploy");
+  expect(Object.keys(app.storage()).length).toBe(0);
+
+  await app.rightClick(`id:asset-card-${ASSET.id}`);
   await app.press("保存为连接");
-  await app.waitFor("text:请先选择资产和授权账号");
-  expect(edited.length).toBe(0);
+  await app.waitFor("text:选择授权账号");
   await app.press("账号 root (root)");
   await app.press("保存为连接");
-  await app.waitFor("text:已打开原生连接表单，请确认后保存");
-  expect(opened.length).toBe(0);
-  expect(edited.length).toBe(1);
+  await app.waitUntil(() => edited.length === 1);
   expect((edited[0] as { workspaceId?: number; editorMode?: string }).workspaceId).toBe(7);
   expect((edited[0] as { workspaceId?: number; editorMode?: string }).editorMode).toBe("new");
   app.dispose();
@@ -210,15 +296,15 @@ test("双击单账号资产等价于直接连接", async () => {
   app.dispose();
 });
 
-test("手工账号要求账号名，再透传同一草稿", async () => {
+test("手工账号在选择框中要求账号名，再透传同一草稿", async () => {
   const opened: unknown[] = [];
   const { app, invocations } = await fixture({
     methods: { "jumpserver/assets/detail": () => detail([MANUAL]) },
     native: { openConnection: (request) => { opened.push(request); return { accepted: true, connection: { id: null, name: "web-01", kind: "ssh_sftp" } }; } },
   });
   await app.waitFor("text:web-01");
-  await app.press("text:web-01");
-  await app.waitFor("text:手工账号名");
+  await doublePress(app, "text:web-01");
+  await app.waitFor("text:选择授权账号");
   await app.press("连接");
   await app.waitFor("text:手工账号需要输入账号名");
   await app.type("id:manual-username", "root");

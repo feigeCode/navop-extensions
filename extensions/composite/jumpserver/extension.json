@@ -17,7 +17,7 @@
     "pam"
   ],
   "engines": {
-    "onetcli": ">=0.61.0",
+    "onetcli": ">=0.29.0",
     "nsh": "0.3.0"
   },
   "api": {
@@ -71,6 +71,10 @@
         "runtimeId": "main",
         "resourceType": "jumpserver",
         "route": "assets",
+        "summary": {
+          "template": "{{ssh_host}}:{{ssh_port}}",
+          "fallback": "{{url}}"
+        },
         "form": {
           "tabs": [
             {
@@ -119,6 +123,11 @@
                   "fieldType": "FilePath"
                 }
               ]
+            },
+            {
+              "id": "remark",
+              "label": "备注",
+              "fields": []
             }
           ]
         }

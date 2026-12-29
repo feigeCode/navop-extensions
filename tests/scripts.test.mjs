@@ -1215,6 +1215,7 @@ test("JumpServer package wires native provider, Connections API, and release met
   const connection = manifest.contributes.connections[0];
 
   assert.equal(manifest.id, "com.navop.jumpserver");
+  assert.equal(manifest.engines.onetcli, ">=0.29.0");
   assert.equal(build.package, "jumpserver-provider");
   assert.equal(build.binary, "jumpserver-provider");
   assert.ok(workspace.includes('"extensions/composite/jumpserver"'));
@@ -1224,6 +1225,11 @@ test("JumpServer package wires native provider, Connections API, and release met
   assert.equal(connection.runtimeId, "main");
   assert.equal(connection.resourceType, "jumpserver");
   assert.equal(connection.route, "assets");
+  assert.deepEqual(connection.summary, {
+    template: "{{ssh_host}}:{{ssh_port}}",
+    fallback: "{{url}}",
+  });
+  assert.ok(connection.form.tabs.some((tab) => tab.id === "remark" && tab.fields.length === 0));
   assert.equal(manifest.runtime.ipc[0].entry.command, "./bin/jumpserver-provider");
   assert.equal(app.entry, "ui/dist/bundle.js");
   const verifier = fs.readFileSync(path.join(repoRoot, "scripts/verify-composite-package.sh"), "utf8");

@@ -414,20 +414,23 @@ fn connection_draft_value(
     let secret_ref = config.secret_ref.as_ref().ok_or_else(|| {
         auth_failed("SECRET_REFERENCE_REQUIRED: the JumpServer service must use a host-managed password reference")
     })?;
-    let port = *detail.ssh_ports.first().ok_or_else(|| {
-        boxed_error(
+    if detail.ssh_ports.is_empty() {
+        return Err(boxed_error(
             error_codes::PERMISSION_DENIED,
             "SSH is not authorized for this asset",
-        )
-    })?;
+        ));
+    }
     let mut draft = json!({
         "kind": "ssh_sftp",
         "sync_enabled": false,
         "values": {
             "name": format!("{} ({})", detail.asset.name, account.username),
-            "host": detail.asset.address,
-            "port": port,
-            "username": account.username,
+            // BastionDirect 的基础信息是 Koko/堡垒机登录信息；资产与授权账号只放在
+            // bastion target 中。基础密码同时让原生表单选择 Password，而不是缺省公钥。
+            "host": config.ssh_host,
+            "port": config.ssh_port,
+            "username": config.username,
+            "password": {"secretRef": secret_ref.secret_ref},
             "jump_server": {
                 "host": config.ssh_host,
                 "port": config.ssh_port,
