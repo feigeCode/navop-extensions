@@ -107,6 +107,8 @@ export interface ContributesManifest {
   /** 驱动贡献（database_driver 形态，当前为自由 JSON）。 */
   drivers?: unknown[];
   connections?: ResourceConnectionContrib[];
+  /** 扩展向内置 AI / Public MCP 声明的 Provider 工具。 */
+  tools?: ToolContrib[];
   commands?: CommandContrib[];
   /** key 为菜单位置（如 `connection/context`），value 为菜单项。 */
   menus?: Record<string, MenuContrib[]>;
@@ -281,6 +283,36 @@ export interface ResourceConnectionSelectOption {
 export interface ResourceConnectionVisibilityRule {
   field: string;
   equals: string;
+}
+
+export type ToolRisk = 'read' | 'low' | 'medium' | 'high' | 'critical';
+export type ToolResultAction = 'return' | 'openConnection';
+
+export interface ToolAnnotations {
+  readOnly?: boolean;
+  destructive?: boolean;
+  idempotent?: boolean;
+  openWorld?: boolean;
+  supportsParallel?: boolean;
+}
+
+export interface ToolContrib {
+  id: string;
+  title: string;
+  description: string;
+  /** shellApp.backends 中的别名。 */
+  backend: string;
+  /** Provider resource/invoke 方法名。 */
+  method: string;
+  inputSchema?: Record<string, unknown>;
+  risk: ToolRisk;
+  annotations?: ToolAnnotations;
+  /** true 时由宿主打开已保存的本扩展服务连接，再调用 Provider。 */
+  connection?: boolean;
+  /** openConnection：把返回的连接草稿解析 secretRef 后打开原生会话，不落库。 */
+  resultAction?: ToolResultAction;
+  timeoutMs?: number;
+  maxResultBytes?: number;
 }
 
 // -- 连接导入器 --

@@ -16,6 +16,16 @@ Provider 仅把 Bearer Token、Cookie 和已解析密码保存在内存中。nsh
 
 共享密码簿必须由宿主为当前服务下发 opaque secret ref 和已解析用户名；插件不会把 `credential_id` 转成任意全局凭据地址。
 
+## AI 工具
+
+扩展通过 `contributes.tools` 向内置 AI 与 Public MCP 暴露三个工具：
+
+- `assets.search`：按名称、地址或备注搜索授权资产；AI 可显式传 JumpServer 服务连接 id/名称。
+- `assets.detail`：读取资产授权账号和 SSH 端口。
+- `assets.open`：按资产和授权账号打开原生临时 SSH 会话，不保存新连接；结果由宿主按 `resultAction=openConnection` 执行，密码仍只走服务连接的 `secretRef`。
+
+典型链路是 `connections_find` 找到 JumpServer 服务 → `assets.search` → 多账号时 `assets.detail` → `assets.open` → 使用现有 SSH/SFTP 工具。搜索和详情为只读，打开会话不是只读操作，遵循宿主审批与连接级 AI 访问策略。
+
 ## 宿主要求
 
 `engines.onetcli` 为 `>=0.29.0`，要求宿主提供 `connections` 模块、`connections:open` / `connections:editor` 权限以及通用 `Connections.openConnection` / `openConnectionEditor` 能力。若首个支持版本变化，应同步调整 `extension.json`。

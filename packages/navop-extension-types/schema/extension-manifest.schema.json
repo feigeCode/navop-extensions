@@ -278,6 +278,12 @@
             "$ref": "#/definitions/resourceConnection"
           }
         },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/toolContribution"
+          }
+        },
         "shellApp": {
           "$ref": "#/definitions/shellApp"
         },
@@ -611,6 +617,79 @@
         "when": {
           "type": "string",
           "maxLength": 256
+        }
+      }
+    },
+    "toolContribution": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "description",
+        "backend",
+        "method",
+        "risk"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "backend": {
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "inputSchema": {
+          "type": "object"
+        },
+        "risk": {
+          "enum": ["read", "low", "medium", "high", "critical"]
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "readOnly": { "type": "boolean" },
+            "destructive": { "type": "boolean" },
+            "idempotent": { "type": "boolean" },
+            "openWorld": { "type": "boolean" },
+            "supportsParallel": { "type": "boolean" }
+          }
+        },
+        "connection": {
+          "type": "boolean",
+          "default": false
+        },
+        "resultAction": {
+          "enum": ["return", "openConnection"],
+          "default": "return"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 300000
+        },
+        "maxResultBytes": {
+          "type": "integer",
+          "minimum": 4096,
+          "maximum": 1048576
         }
       }
     },

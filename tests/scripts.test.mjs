@@ -1205,6 +1205,28 @@ test("HexHub importer decrypts with the documented vendor key", () => {
   assert.ok(decrypt.includes('b"w6KQ^MPlEx*mfHcb"'), "HexHub AES IV must match the client constant");
 });
 
+test("Docker package exposes the provider-backed container tools", () => {
+  const extensionDir = path.join(repoRoot, "extensions/composite/docker");
+  const manifest = JSON.parse(fs.readFileSync(path.join(extensionDir, "extension.json"), "utf8"));
+  const provider = fs.readFileSync(path.join(extensionDir, "src/main.rs"), "utf8");
+  const tools = Object.fromEntries(manifest.contributes.tools.map((tool) => [tool.id, tool]));
+
+  assert.equal(manifest.engines.onetcli, ">=0.23.0");
+  assert.equal(Object.keys(tools).length, 2);
+  assert.equal(tools["containers.list"].backend, "docker");
+  assert.equal(tools["containers.list"].connection, true);
+  assert.equal(tools["containers.list"].method, "docker/container/list");
+  assert.equal(tools["containers.list"].risk, "read");
+  assert.equal(tools["containers.list"].annotations.readOnly, true);
+  assert.equal(tools["containers.stop"].method, "docker/container/stop");
+  assert.equal(tools["containers.stop"].risk, "medium");
+  assert.deepEqual(tools["containers.stop"].inputSchema.required, ["id"]);
+  for (const tool of Object.values(tools)) {
+    assert.ok(manifest.contributes.shellApp.backends[tool.backend]);
+    assert.ok(provider.includes(`"${tool.method}"`));
+  }
+});
+
 test("JumpServer package wires native provider, Connections API, and release metadata", () => {
   const extensionDir = path.join(repoRoot, "extensions/composite/jumpserver");
   const manifest = JSON.parse(fs.readFileSync(path.join(extensionDir, "extension.json"), "utf8"));
@@ -1230,6 +1252,14 @@ test("JumpServer package wires native provider, Connections API, and release met
     fallback: "{{url}}",
   });
   assert.ok(connection.form.tabs.some((tab) => tab.id === "remark" && tab.fields.length === 0));
+  const tools = Object.fromEntries(manifest.contributes.tools.map((tool) => [tool.id, tool]));
+  assert.equal(tools["assets.search"].method, "jumpserver/assets/list");
+  assert.equal(tools["assets.search"].connection, true);
+  assert.equal(tools["assets.search"].risk, "read");
+  assert.equal(tools["assets.detail"].method, "jumpserver/assets/detail");
+  assert.equal(tools["assets.open"].method, "jumpserver/assets/connection-draft");
+  assert.equal(tools["assets.open"].resultAction, "openConnection");
+  assert.equal(tools["assets.open"].annotations.readOnly, false);
   assert.equal(manifest.runtime.ipc[0].entry.command, "./bin/jumpserver-provider");
   assert.equal(app.entry, "ui/dist/bundle.js");
   const verifier = fs.readFileSync(path.join(repoRoot, "scripts/verify-composite-package.sh"), "utf8");

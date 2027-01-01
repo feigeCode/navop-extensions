@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "com.navop.docker",
   "name": "Docker",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "publisher": "Navop",
   "license": "Apache-2.0",
   "description": "基于 Rust 原生资源后端（native resource provider）的 Docker 管理扩展：支持本地 docker.sock 与远程 TCP/TLS 守护进程（Windows 上仅支持远程 TCP/TLS），提供引擎概览、镜像管理与异步镜像拉取，并附日志查看、容器进程与文件系统变更视图及 exec 终端。 Rust-native Docker management composite extension that talks to a local docker socket or a remote TCP/TLS daemon (remote TCP/TLS only on Windows), providing engine overview, image management with asynchronous pulls, plus log viewer, container process and filesystem change views, and exec terminals.",
@@ -18,7 +18,7 @@
     "network"
   ],
   "engines": {
-    "onetcli": ">=0.17.0",
+    "onetcli": ">=0.23.0",
     "gpui_shell": "0.6.4",
     "nsh": "0.3.0"
   },
@@ -182,6 +182,60 @@
         "resource",
         "ai"
       ]
-    }
+    },
+    "tools": [
+      {
+        "id": "containers.list",
+        "title": "列出 Docker 容器",
+        "description": "列出指定 Docker 连接中的全部容器（包括已停止），返回容器 ID、名称、镜像、状态、端口和创建时间。connection 可传已保存的 Docker 连接 id 或名称；当前 AI 会话已有 Docker 资源时可省略。",
+        "backend": "docker",
+        "connection": true,
+        "method": "docker/container/list",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        },
+        "risk": "read",
+        "annotations": {
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": true,
+          "supportsParallel": true
+        },
+        "timeoutMs": 20000,
+        "maxResultBytes": 131072
+      },
+      {
+        "id": "containers.stop",
+        "title": "停止 Docker 容器",
+        "description": "按容器 ID 或名称停止指定 Docker 连接中的一个容器，返回已停止的容器 ID。执行前必须确认目标容器。connection 可传已保存的 Docker 连接 id 或名称；当前 AI 会话已有 Docker 资源时可省略。",
+        "backend": "docker",
+        "connection": true,
+        "method": "docker/container/stop",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "containers.list 返回的容器 ID 或容器名称",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": ["id"]
+        },
+        "risk": "medium",
+        "annotations": {
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": true,
+          "supportsParallel": false
+        },
+        "timeoutMs": 30000,
+        "maxResultBytes": 65536
+      }
+    ]
   }
 }

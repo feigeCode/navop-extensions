@@ -132,6 +132,117 @@
           ]
         }
       }
+    ],
+    "tools": [
+      {
+        "id": "assets.search",
+        "title": "搜索 JumpServer 授权资产",
+        "description": "当已保存连接中找不到目标主机时，通过 JumpServer 服务连接搜索当前用户有权限的资产。connection 传保存的 JumpServer 服务连接 id 或名称；当前 AI 会话已有 JumpServer 资源时可省略。返回资产 id、名称、地址、平台和连通状态，不返回密码。",
+        "backend": "resource",
+        "connection": true,
+        "method": "jumpserver/assets/list",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string",
+              "description": "资产名称、地址或备注搜索词；空字符串返回第一页",
+              "maxLength": 200
+            },
+            "offset": {
+              "type": "integer",
+              "description": "分页偏移，默认 0",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "limit": {
+              "type": "integer",
+              "description": "每页数量，默认 20，最大 100",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "orgId": {
+              "type": "string",
+              "description": "可选 JumpServer 组织 id"
+            }
+          }
+        },
+        "risk": "read",
+        "annotations": {
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": true,
+          "supportsParallel": true
+        },
+        "timeoutMs": 30000,
+        "maxResultBytes": 131072
+      },
+      {
+        "id": "assets.detail",
+        "title": "查看 JumpServer 资产账号",
+        "description": "读取一个授权资产的详情、可用授权账号和 SSH 端口。调用 assets.open 前，如果资产有多个账号，先用此工具选择 accountId 或 accountUsername。",
+        "backend": "resource",
+        "connection": true,
+        "method": "jumpserver/assets/detail",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "assetId": {
+              "type": "string",
+              "description": "assets.search 返回的资产 UUID"
+            }
+          },
+          "required": ["assetId"]
+        },
+        "risk": "read",
+        "annotations": {
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": true,
+          "supportsParallel": true
+        },
+        "timeoutMs": 30000,
+        "maxResultBytes": 131072
+      },
+      {
+        "id": "assets.open",
+        "title": "打开 JumpServer 资产 SSH",
+        "description": "找到资产后直接打开原生 SSH 会话，供后续 ssh_exec、终端和 SFTP 工具使用，不保存新连接。assetId 必填；单账号可省略账号参数，多账号或手工账号必须传 accountId 或 accountUsername。密码只通过当前 JumpServer 服务连接的 secretRef 使用。",
+        "backend": "resource",
+        "connection": true,
+        "method": "jumpserver/assets/connection-draft",
+        "resultAction": "openConnection",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "assetId": {
+              "type": "string",
+              "description": "assets.search 返回的资产 UUID"
+            },
+            "accountId": {
+              "type": "string",
+              "description": "assets.detail 返回的授权账号 id"
+            },
+            "accountUsername": {
+              "type": "string",
+              "description": "授权账号用户名；手工账号也使用此字段"
+            }
+          },
+          "required": ["assetId"]
+        },
+        "risk": "low",
+        "annotations": {
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": true,
+          "supportsParallel": false
+        },
+        "timeoutMs": 60000,
+        "maxResultBytes": 65536
+      }
     ]
   }
 }
